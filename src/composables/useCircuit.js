@@ -349,6 +349,22 @@ export function useCircuit() {
     return components.value.find(c => c.id === id)
   }
 
+  // 修复：导入/恢复电路后同步 ID 计数器，避免新元件与已有元件 ID 冲突
+  function syncIdCounters() {
+    let maxComp = 0
+    let maxWire = 0
+    components.value.forEach(c => {
+      const m = /^comp_(\d+)$/.exec(c.id || '')
+      if (m) maxComp = Math.max(maxComp, parseInt(m[1], 10))
+    })
+    wires.value.forEach(w => {
+      const m = /^wire_(\d+)$/.exec(w.id || '')
+      if (m) maxWire = Math.max(maxWire, parseInt(m[1], 10))
+    })
+    componentIdCounter = Math.max(componentIdCounter, maxComp)
+    wireIdCounter = Math.max(wireIdCounter, maxWire)
+  }
+
   function reset() {
     components.value = []
     wires.value = []
@@ -367,6 +383,7 @@ export function useCircuit() {
     clearSelection,
     deleteSelected,
     getComponentById,
+    syncIdCounters,
     reset
   }
 }

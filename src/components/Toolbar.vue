@@ -13,6 +13,10 @@
         <span class="btn-emoji">💾</span>
         <span class="btn-label">保存</span>
       </button>
+      <button class="btn btn-icon" @click="$emit('show-examples')" title="示例电路库">
+        <span class="btn-emoji">📚</span>
+        <span class="btn-label">示例</span>
+      </button>
     </div>
 
     <div class="toolbar-divider"></div>
@@ -138,7 +142,8 @@ defineEmits([
   'show-truth-table',
   'show-expression-to-circuit',
   'show-error-detection',
-  'toggle-command-console'
+  'toggle-command-console',
+  'show-examples'
 ])
 </script>
 

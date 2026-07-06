@@ -6,6 +6,8 @@ export const customComponents = ref([])
 let customComponentIdCounter = 0
 
 export function loadCustomComponents() {
+  // 非浏览器环境（如 vitest 的 node 环境）没有 localStorage，直接跳过
+  if (typeof localStorage === 'undefined') return
   try {
     const saved = localStorage.getItem('customComponents')
     if (saved) {

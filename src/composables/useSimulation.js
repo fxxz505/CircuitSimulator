@@ -1247,9 +1247,10 @@ export function useSimulation(circuit) {
       // 处理 CLOCK 元件
       circuit.components.value.filter(c => c.type === 'CLOCK').forEach(c => {
         if (c.enabled === false) return
-        // P2-9: ENABLE 输入端口 — en=0 时暂停时钟（保持当前值）
-        const en = c.inputs[0]?.value
-        if (en === 0) {
+        // P2-9: ENABLE 输入端口 — 仅当端口有连线且为低电平时暂停时钟
+        // 修复：悬空输入会被 simulate() 清零，导致孤立 CLOCK 永远不跑
+        const enWired = circuit.wires.value.some(w => w.to.componentId === c.id && w.to.port === 0)
+        if (enWired && c.inputs[0]?.value === 0) {
           if (c.waveformHistory) {
             c.waveformHistory.push(c.state)
             if (c.waveformHistory.length > 64) c.waveformHistory.shift()
@@ -1304,9 +1305,9 @@ export function useSimulation(circuit) {
     tickCount.value++
     circuit.components.value.filter(c => c.type === 'CLOCK').forEach(c => {
       if (c.enabled === false) return
-      // P2-9: ENABLE 输入端口
-      const en = c.inputs[0]?.value
-      if (en === 0) return
+      // P2-9: ENABLE 输入端口（仅在有连线且为低电平时暂停，见 startSimulation 处修复说明）
+      const enWired = circuit.wires.value.some(w => w.to.componentId === c.id && w.to.port === 0)
+      if (enWired && c.inputs[0]?.value === 0) return
       const rawFreq = c.frequency || 1
       const freq = Math.min(rawFreq, Math.floor(clockSpeed.value / 2))
       const duty = c.dutyCycle || 50

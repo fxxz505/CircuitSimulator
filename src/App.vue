@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿<template>
+<template>
   <div class="app">
     <Toolbar 
       :is-simulating="simulation.isSimulating.value"
@@ -22,6 +22,7 @@
       @show-expression-to-circuit="showExpressionToCircuitPanel"
       @show-error-detection="showErrorDetection"
       @toggle-command-console="showCommandConsole = !showCommandConsole"
+      @show-examples="showExamples = true"
     />
     
     <div class="main-container">
@@ -247,6 +248,18 @@
       :command-handler="handleCommand"
       @close="showCommandConsole = false"
     />
+
+    <!-- 示例电路库 -->
+    <ExamplesModal
+      v-if="showExamples"
+      @close="showExamples = false"
+      @load="loadExample"
+    />
+
+    <!-- 全局轻提示 -->
+    <transition name="toast-fade">
+      <div v-if="toastMessage" class="app-toast" role="status">{{ toastMessage }}</div>
+    </transition>
   </div>
 </template>
 
@@ -276,6 +289,7 @@ import StateViewer from './components/StateViewer.vue'
 import ComponentDetailPanel from './components/ComponentDetailPanel.vue'
 import ErrorPanel from './components/ErrorPanel.vue'
 import CommandConsole from './components/CommandConsole.vue'
+import ExamplesModal from './components/ExamplesModal.vue'
 
 const circuit = useCircuit()
 const simulation = useSimulation(circuit)
@@ -304,6 +318,8 @@ const showExpressionToCircuit = ref(false)
 const showComponentDetail = ref(false)
 const showErrorPanel = ref(false)
 const showCommandConsole = ref(false)
+const showExamples = ref(false)
+const toastMessage = ref('')
 const expressionInput = ref('')
 const selectedComponentForDetail = ref(null)
 
@@ -362,17 +378,21 @@ function onPackageCreate({ name, components, wires }) {
   circuit.clearSelection()
 }
 
-function saveState() {
-  // P2-11: 序列化时排除运行态字段 _internalState（自定义组件内部状态，需重新初始化）
+// P2-11: 序列化时排除运行态字段 _internalState（自定义组件内部状态，需重新初始化）
+function serializeCircuit() {
   const components = circuit.components.value.map(c => {
     const clone = JSON.parse(JSON.stringify(c))
     delete clone._internalState
     return clone
   })
-  const state = {
-    components: components,
+  return {
+    components,
     wires: JSON.parse(JSON.stringify(circuit.wires.value))
   }
+}
+
+function saveState() {
+  const state = serializeCircuit()
   history.value = history.value.slice(0, historyIndex.value + 1)
   history.value.push(state)
   if (history.value.length > MAX_HISTORY) {
@@ -380,6 +400,104 @@ function saveState() {
   } else {
     historyIndex.value++
   }
+  scheduleAutosave()
+}
+
+// ==================== 工作区自动保存 ====================
+const AUTOSAVE_KEY = 'circuit_autosave_v1'
+let autosaveTimer = null
+let autosaveInterval = null
+let toastTimer = null
+
+function showToast(msg, duration = 3500) {
+  toastMessage.value = msg
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toastMessage.value = '' }, duration)
+}
+
+function writeAutosave() {
+  try {
+    const data = serializeCircuit()
+    if (data.components.length === 0) {
+      localStorage.removeItem(AUTOSAVE_KEY)
+      return
+    }
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+      version: 1,
+      savedAt: Date.now(),
+      viewport: { x: circuit.viewport.x, y: circuit.viewport.y, zoom: circuit.viewport.zoom },
+      ...data
+    }))
+  } catch (e) {
+    // localStorage 满 / 不可用时静默降级，不打断用户
+    console.warn('自动保存失败:', e)
+  }
+}
+
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer)
+  autosaveTimer = setTimeout(writeAutosave, 800)
+}
+
+// 应用一份电路数据（导入文件 / 自动保存恢复 / 加载示例共用）
+function applyCircuitData(data) {
+  circuit.reset()
+  circuit.components.value = JSON.parse(JSON.stringify(data.components))
+  circuit.wires.value = JSON.parse(JSON.stringify(data.wires))
+  circuit.components.value.forEach(comp => {
+    // P2-11: 加载时清除运行态字段，让自定义组件重新初始化内部状态
+    delete comp._internalState
+    if (comp.type === 'TEXT') {
+      comp.height = calculateTextHeight(comp.text, comp.width)
+    }
+  })
+  // 修复：同步 ID 计数器，避免新增元件与已加载元件 ID 冲突
+  circuit.syncIdCounters()
+  history.value = []
+  historyIndex.value = -1
+  saveState()
+  simulation.simulate()
+  updateCPUAndROMRefs()
+}
+
+function restoreAutosave() {
+  try {
+    const raw = localStorage.getItem(AUTOSAVE_KEY)
+    if (!raw) return false
+    const data = JSON.parse(raw)
+    if (!Array.isArray(data.components) || data.components.length === 0 || !Array.isArray(data.wires)) return false
+    applyCircuitData(data)
+    if (data.viewport) Object.assign(circuit.viewport, data.viewport)
+    const when = data.savedAt ? new Date(data.savedAt).toLocaleString() : ''
+    showToast('已恢复上次自动保存的电路' + (when ? '（' + when + '）' : ''))
+    return true
+  } catch (e) {
+    console.warn('自动保存恢复失败:', e)
+    return false
+  }
+}
+
+// ==================== 示例电路库 ====================
+function loadExample(example) {
+  if (circuit.components.value.length > 0 &&
+      !confirm('加载示例「' + example.name + '」将替换当前电路，继续？')) {
+    return
+  }
+  circuit.reset()
+  try {
+    example.build(circuit)
+  } catch (e) {
+    alert('示例加载失败: ' + e.message)
+    circuit.reset()
+    return
+  }
+  history.value = []
+  historyIndex.value = -1
+  saveState()
+  simulation.simulate()
+  updateCPUAndROMRefs()
+  showExamples.value = false
+  showToast('已加载示例：' + example.name)
 }
 
 function handleSaveHistory() {
@@ -426,6 +544,7 @@ function toggleSimulation() {
 function newCircuit() {
   if (confirm('确定要新建电路吗？当前进度将丢失。')) {
     circuit.reset()
+    localStorage.removeItem(AUTOSAVE_KEY)
     history.value = []
     historyIndex.value = -1
     saveState()
@@ -436,16 +555,7 @@ function newCircuit() {
 }
 
 function saveCircuit() {
-  // P2-11: 序列化时排除运行态字段 _internalState
-  const components = circuit.components.value.map(c => {
-    const clone = JSON.parse(JSON.stringify(c))
-    delete clone._internalState
-    return clone
-  })
-  const data = JSON.stringify({
-    components: components,
-    wires: circuit.wires.value
-  })
+  const data = JSON.stringify(serializeCircuit())
   const blob = new Blob([data], { type: 'application/json' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -466,23 +576,7 @@ function loadCircuit() {
       try {
         const data = JSON.parse(event.target.result)
         if (data.components && data.wires) {
-          circuit.reset()
-          circuit.components.value = JSON.parse(JSON.stringify(data.components))
-          circuit.wires.value = JSON.parse(JSON.stringify(data.wires))
-
-          circuit.components.value.forEach(comp => {
-            // P2-11: 加载时清除运行态字段，让自定义组件重新初始化内部状态
-            delete comp._internalState
-            if (comp.type === 'TEXT') {
-              comp.height = calculateTextHeight(comp.text, comp.width)
-            }
-          })
-          
-          history.value = []
-          historyIndex.value = -1
-          saveState()
-          simulation.simulate()
-          updateCPUAndROMRefs()
+          applyCircuitData(data)
         } else {
           alert('无效的电路文件格式')
         }
@@ -868,7 +962,13 @@ onMounted(() => {
   window.addEventListener('show-truth-table', showTruthTable)
   window.addEventListener('show-expression-to-circuit', showExpressionToCircuitPanel)
   window.addEventListener('show-error-detection', showErrorDetection)
-  saveState()
+  window.addEventListener('beforeunload', writeAutosave)
+  // 优先恢复上次自动保存；没有存档时初始化空历史
+  if (!restoreAutosave()) {
+    saveState()
+  }
+  // 定时兜底：捕获不经过 saveState 的状态变化（如拨动开关、时钟计数）
+  autosaveInterval = setInterval(writeAutosave, 30000)
 })
 
 onUnmounted(() => {
@@ -876,6 +976,10 @@ onUnmounted(() => {
   window.removeEventListener('show-truth-table', showTruthTable)
   window.removeEventListener('show-expression-to-circuit', showExpressionToCircuitPanel)
   window.removeEventListener('show-error-detection', showErrorDetection)
+  window.removeEventListener('beforeunload', writeAutosave)
+  clearTimeout(autosaveTimer)
+  clearTimeout(toastTimer)
+  clearInterval(autosaveInterval)
 })
 </script>
 
@@ -1209,5 +1313,32 @@ onUnmounted(() => {
   margin-top: 8px;
   color: #666;
   font-size: 11px;
+}
+
+.app-toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1a2e2a;
+  border: 1px solid #2a4a3a;
+  color: #4ec9b0;
+  font-size: 13px;
+  padding: 10px 20px;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  z-index: 2000;
+  pointer-events: none;
+}
+
+.toast-fade-enter-active,
+.toast-fade-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast-fade-enter-from,
+.toast-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px);
 }
 </style>
