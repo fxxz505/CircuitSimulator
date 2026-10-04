@@ -1,205 +1,266 @@
-// 预置汇编程序模板
+// 预置汇编程序模板（新 ISA，见 src/sim/isa.js）
+// 每个模板都由 tests/cpu.test.js 汇编并在 src/sim/cpu.js 上端到端运行验证。
+// 默认外设端口：TIMER 0x20-0x22、EXT_RAM 0x80-0x82、IO_PORT(GPIO) 0x90-0x92、UART 0xA0-0xA1
 
 export const ASM_TEMPLATES = [
   {
     id: 'led_blink',
     name: 'LED闪烁',
-    description: '在I/O端口0上交替输出0和1',
-    source: `; LED闪烁程序
-; 通过I/O端口0控制LED闪烁
-; R0用作延时计数器, R1用作LED状态
+    description: 'GPIO(0x90) 的 Q0 交替输出 1/0，中间带延时循环',
+    source: `; LED 闪烁：GPIO 端口 0x90 的 Q0 接 LED
+.equ GPIO, 0x90
+.equ DELAY, 5
 
-START:
-    LDI R0, 0x5    ; 加载延时值
-    LDI R1, 0x1    ; R1 = 1 (LED开)
-    OUT R1, 0x0    ; 输出到端口0 (LED亮)
+start:
+    LDI R1, 1          ; LED 亮
+    OUT R1, GPIO
+    CALL delay
+    LDI R1, 0          ; LED 灭
+    OUT R1, GPIO
+    CALL delay
+    JMP start
 
-DELAY1:
-    LDI R3, 0x1    ; R3 = 1 (减量)
-    SUB R0, R0, R3 ; R0减1
-    JNZ R0, DELAY1 ; 延时循环
-
-    LDI R1, 0x0    ; R1 = 0 (LED关)
-    OUT R1, 0x0    ; 输出到端口0 (LED灭)
-
-    LDI R0, 0x5    ; 重置延时值
-DELAY2:
-    LDI R3, 0x1    ; R3 = 1 (减量)
-    SUB R0, R0, R3 ; R0减1
-    JNZ R0, DELAY2
-
-    JMP START      ; 无限循环
+; 延时子程序：R0 从 DELAY 递减到 0
+delay:
+    LDI R0, DELAY
+d_loop:
+    DEC R0             ; 结果为 0 时 Z=1
+    JNE d_loop
+    RET
 `
   },
   {
     id: 'counter',
     name: '计数器',
-    description: '递增计数器并显示',
-    source: `; 计数器程序
-; R0从0开始递增，结果输出到I/O端口
+    description: 'R0 从 0 计数到 9 并输出到 GPIO(0x90)，到 10 后归零循环',
+    source: `; 0..9 循环计数器，输出到 GPIO 0x90
+.equ GPIO, 0x90
+.equ LIMIT, 10
 
-    LDI R0, 0x0    ; R0 = 0 (计数器初始值)
-    LDI R1, 0x1    ; R1 = 1 (增量)
-    LDI R2, 0xA    ; R2 = 10 (计数上限)
-
-LOOP:
-    OUT R0, 0x0    ; 输出当前值到端口0
-    ADD R0, R0, R1 ; R0 = R0 + 1
-    CMP R0, R2     ; 比较R0和上限
-    JZ R0, RESET   ; 如果R0==10，重置
-    JMP LOOP       ; 继续循环
-
-RESET:
-    LDI R0, 0x0    ; 重置计数器
-    JMP LOOP
+    LDI R0, 0
+loop:
+    OUT R0, GPIO       ; 输出当前值
+    INC R0
+    CMPI R0, LIMIT     ; R0 == 10 ?
+    JNE loop           ; 不等则继续
+    LDI R0, 0          ; 等于则归零
+    JMP loop
 `
   },
   {
     id: 'memory_copy',
     name: '内存拷贝',
-    description: '将ROM[0x00-0x0F]的值复制到RAM',
-    source: `; 内存拷贝程序
-; 将ROM中0x00-0x0F的数据读出并输出
+    description: '用 LDP 读取 ROM 中的 .db 常量表，用 ST [Rs] 复制到数据 RAM 0x40 起',
+    source: `; 把 ROM 中的常量表复制到数据 RAM 0x40..0x47
+.equ DST, 0x40
+.equ LEN, 8
 
-    LDI R0, 0x0    ; R0 = 地址指针
-    LDI R2, 0x10   ; R2 = 拷贝数量 (16字节)
-    LDI R3, 0x1    ; R3 = 1 (地址增量)
+    LDI R1, table      ; 源指针（ROM 地址）
+    LDI R2, DST        ; 目标指针（RAM 地址）
+    LDI R3, LEN        ; 计数
+copy:
+    LDP R0, [R1]       ; R0 ← ROM[R1] 低 8 位
+    ST R0, [R2]        ; RAM[R2] ← R0（寄存器间接寻址）
+    INC R1
+    INC R2
+    DEC R3
+    JNE copy
+    HALT
 
-COPY_LOOP:
-    LOAD R1, [R0]  ; 从ROM地址读取
-    OUT R1, 0x0    ; 输出数据
-    ADD R0, R0, R3 ; 地址+1
-    SUB R2, R2, R3 ; 计数-1
-    JNZ R2, COPY_LOOP ; 如果还有数据，继续
-
-    HALT           ; 完成
+table:
+    .db 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88
 `
   },
   {
     id: 'calculator',
-    name: '简单计算器',
-    description: '计算两数之和并输出结果',
-    source: `; 简单计算器
-; 设置两个操作数，相加后输出结果
-
-    LDI R0, 0x3    ; 第一个操作数 = 3
-    LDI R1, 0x5    ; 第二个操作数 = 5
-    ADD R2, R0, R1 ; R2 = R0 + R1 = 8
-    OUT R2, 0x0    ; 输出结果到端口0
-
-    HALT           ; 完成
+    name: '乘法计算',
+    description: '移位相加法计算 13 × 11 = 143，结果在 R2 并存入 RAM[0x00]',
+    source: `; 8 位乘法：R2 = R0 × R1（移位相加）
+    LDI R0, 13         ; 被乘数
+    LDI R1, 11         ; 乘数
+    LDI R2, 0          ; 积
+mul_loop:
+    CMPI R1, 0
+    JEQ mul_done
+    SHR R1             ; 最低位移入 C
+    JCC no_add
+    ADD R2, R0
+no_add:
+    SHL R0
+    JMP mul_loop
+mul_done:
+    ST R2, [0x00]
+    HALT
 `
   },
   {
     id: 'fibonacci',
     name: '斐波那契数列',
-    description: '生成斐波那契数列并输出',
-    source: `; 斐波那契数列生成器
-; R0 = F(n-2), R1 = F(n-1), R2 = F(n)
+    description: '把斐波那契数存入 RAM 0x10 起，直到 8 位加法进位（C=1）为止',
+    source: `; 斐波那契：1 1 2 3 5 8 13 ... 233，存入 RAM[0x10..]
+.equ BUF, 0x10
 
-    LDI R0, 0x0    ; F(0) = 0
-    LDI R1, 0x1    ; F(1) = 1
-    LDI R3, 0xA    ; 生成10个数
-    LDI R4, 0x1    ; R4 = 1 (减量)
-
-FIB_LOOP:
-    OUT R1, 0x0    ; 输出当前斐波那契数
-    ADD R2, R0, R1 ; F(n) = F(n-2) + F(n-1)
-    MOV R0, R1     ; F(n-2) = F(n-1)
-    MOV R1, R2     ; F(n-1) = F(n)
-    SUB R3, R3, R4 ; 计数-1
-    JNZ R3, FIB_LOOP ; 继续循环
-
+    LDI R0, 1          ; a
+    LDI R1, 1          ; b
+    LDI R3, BUF        ; 写指针
+    ST R0, [R3]
+    INC R3
+fib:
+    ST R1, [R3]
+    INC R3
+    MOV R2, R1
+    ADD R2, R0         ; c = a + b，溢出时 C=1
+    JCS done
+    MOV R0, R1
+    MOV R1, R2
+    JMP fib
+done:
     HALT
+`
+  },
+  {
+    id: 'stack_demo',
+    name: '子程序与栈',
+    description: 'CALL/RET/PUSH/POP 演示：子程序求 1+2+…+10 = 55，调用后寄存器与 SP 恢复',
+    source: `; 子程序求和：sum(R0) 返回 R1 = 1+2+...+R0
+    LDI R4, 0xAA       ; R4 应在调用后保持不变
+    LDI R0, 10
+    CALL sum
+    ST R1, [0x00]      ; RAM[0] = 55
+    HALT
+
+sum:
+    PUSH R4            ; 保存被调用者寄存器
+    PUSH R0
+    LDI R1, 0
+s_loop:
+    ADD R1, R0
+    DEC R0
+    JNE s_loop
+    POP R0
+    POP R4
+    RET
 `
   },
   {
     id: 'ext_ram_rw',
     name: 'EXT_RAM读写',
-    description: '通过I/O端口读写外部RAM',
-    source: `; EXT_RAM读写程序
-; 端口0x80: 地址寄存器
-; 端口0x81: 数据寄存器
-; 端口0x82: 控制寄存器
+    description: '开启地址自增，把 0..15 写入外部 RAM，再读回求和（=120）',
+    source: `; 外部 RAM：ADDR=0x80 DATA=0x81 CTRL=0x82（CTRL bit1 = 地址自增）
+.equ RAM_ADDR, 0x80
+.equ RAM_DATA, 0x81
+.equ RAM_CTRL, 0x82
 
-    ; 写数据到RAM地址0
-    LDI R0, 0x0    ; 地址 = 0
-    STORE R0, [0x80]  ; 写地址寄存器
-    LDI R0, 0xAB   ; 数据 = 0xAB
-    STORE R0, [0x81]  ; 写数据到RAM[0]
+    LDI R0, 0x02
+    OUT R0, RAM_CTRL   ; 开启自增
+    LDI R0, 0
+    OUT R0, RAM_ADDR   ; 地址 = 0
+    LDI R1, 0          ; 写入值
+w_loop:
+    OUT R1, RAM_DATA   ; mem[addr++] = R1（每次写只自增一次）
+    INC R1
+    CMPI R1, 16
+    JNE w_loop
 
-    ; 写数据到RAM地址1
-    LDI R0, 0x1    ; 地址 = 1
-    STORE R0, [0x80]
-    LDI R0, 0xCD   ; 数据 = 0xCD
-    STORE R0, [0x81]
-
-    ; 从RAM读回验证
-    LDI R0, 0x0    ; 地址 = 0
-    STORE R0, [0x80]
-    LOAD R1, [0x81]  ; R1 = RAM[0] (应为0xAB)
-
-    LOAD R2, [0x81]  ; R2 = RAM[1] (应为0xCD)
-
+    LDI R0, 0
+    OUT R0, RAM_ADDR   ; 回到地址 0
+    LDI R2, 0          ; 和
+    LDI R3, 16         ; 计数
+r_loop:
+    IN R1, RAM_DATA    ; R1 = mem[addr++]
+    ADD R2, R1
+    DEC R3
+    JNE r_loop
+    ST R2, [0x00]      ; RAM[0] = 120
     HALT
 `
   },
   {
     id: 'timer_irq',
     name: '定时器中断',
-    description: '配置定时器并等待中断',
-    source: `; 定时器中断程序
-; 端口0x20: 状态寄存器
-; 端口0x21: 预加载值
-; 端口0x22: 控制命令
+    description: 'TIMER 周期模式每 10 拍触发 IRQ，中断服务程序计数并输出到 GPIO',
+    source: `; 定时器中断：STATUS=0x20（读清） PRELOAD=0x21 CMD=0x22
+; CMD: bit0 启动  bit2 周期模式  bit[6:4] 预分频
+; 中断向量固定为 0x02：IE=1 且 IRQ 有效时压栈 PC、FLAGS 后跳转到 0x02
+.equ T_STATUS, 0x20
+.equ T_PRELOAD, 0x21
+.equ T_CMD, 0x22
+.equ GPIO, 0x90
+.equ COUNT, 0x10
 
-    ; 配置定时器
-    LDI R0, 0x5    ; preload = 5
-    STORE R0, [0x21]  ; 设置预加载值
-    LDI R0, 0x1    ; 启动命令
-    STORE R0, [0x22]  ; 启动定时器
+.org 0x00
+    JMP main
 
-WAIT_IRQ:
-    LOAD R0, [0x20]  ; 读状态寄存器
-    JZ R0, WAIT_IRQ  ; 如果中断标志=0，继续等待
+.org 0x02
+isr:
+    PUSH R0
+    IN R0, T_STATUS    ; 读 STATUS 清除中断标志
+    LD R0, [COUNT]
+    INC R0
+    ST R0, [COUNT]
+    OUT R0, GPIO       ; 中断次数输出到 GPIO
+    POP R0
+    IRET               ; 恢复 FLAGS、PC 并重新开中断
 
-    ; 中断到达！
-    ; 清除中断标志
-    LDI R0, 0x4    ; 清除命令
-    STORE R0, [0x22]
+main:
+    LDI R0, 0
+    ST R0, [COUNT]
+    LDI R0, 10
+    OUT R0, T_PRELOAD  ; 每 10 拍到期
+    LDI R0, 0x05       ; 启动 + 周期模式
+    OUT R0, T_CMD
+    EI
+idle:
+    HALT               ; 低功耗等待，中断唤醒
+    JMP idle
+`
+  },
+  {
+    id: 'uart_hello',
+    name: 'UART 发送字符串',
+    description: '轮询 UART 状态，把 "Hello!" 逐字节以 8N1 帧发送（终端可见）',
+    source: `; UART：DATA=0xA0  STATUS=0xA1（bit1 = TX FIFO 未满）
+.equ U_DATA, 0xA0
+.equ U_STAT, 0xA1
 
+    LDI R1, msg        ; 字符串在 ROM 中的地址
+next:
+    LDP R0, [R1]
+    CMPI R0, 0
+    JEQ done           ; 遇到 0 结束
+wait:
+    IN R2, U_STAT
+    ANDI R2, 0x02
+    JEQ wait           ; FIFO 满则等待
+    OUT R0, U_DATA
+    INC R1
+    JMP next
+done:
     HALT
+
+msg:
+    .db "Hello!", '\\n', 0
 `
   },
   {
     id: 'io_port_demo',
-    name: 'I/O端口演示',
-    description: '通过I/O端口控制外部设备',
-    source: `; I/O端口控制演示
-; 端口0x90: IO_PORT
+    name: 'GPIO 输入输出',
+    description: 'GPIO 低 4 位设为输出、高 4 位为输入；把输入的高 4 位镜像到低 4 位输出',
+    source: `; GPIO：DATA=0x90  DDR=0x91（1=输出）  PIN=0x92（输入引脚）
+.equ G_DATA, 0x90
+.equ G_DDR, 0x91
+.equ G_PIN, 0x92
 
-LOOP:
-    LDI R0, 0xFF   ; 全1
-    STORE R0, [0x90]  ; 输出到IO_PORT
-
-    ; 延时
-    LDI R1, 0x5
-DELAY1:
-    LDI R2, 0x1
-    SUB R1, R1, R2
-    JNZ R1, DELAY1
-
-    LDI R0, 0x00   ; 全0
-    STORE R0, [0x90]  ; 关闭输出
-
-    ; 延时
-    LDI R1, 0x5
-DELAY2:
-    LDI R2, 0x1
-    SUB R1, R1, R2
-    JNZ R1, DELAY2
-
-    JMP LOOP       ; 循环
+    LDI R0, 0x0F
+    OUT R0, G_DDR      ; D0-D3 输出，D4-D7 输入
+loop:
+    IN R1, G_PIN       ; 读输入引脚
+    SHR R1
+    SHR R1
+    SHR R1
+    SHR R1             ; 高 4 位移到低 4 位
+    OUT R1, G_DATA     ; Q0-Q3 = D4-D7
+    JMP loop
 `
   },
   {
@@ -207,21 +268,13 @@ DELAY2:
     name: '空白模板',
     description: '空的汇编程序模板',
     source: `; 在此编写你的汇编程序
-;
-; 可用指令:
-;   LOAD/STORE - 内存读写
-;   ADD/SUB/AND/OR/NOT - 算术逻辑运算
-;   MOV - 寄存器传送
-;   LDI - 加载立即数
-;   JMP/JZ/JNZ - 跳转指令
-;   SHL/SHR - 移位操作
-;   CMP - 比较
-;   HALT - 停机
-;   IN/OUT - I/O操作
+; 寄存器 R0-R7（R7 = SP），标志 Z C N V
+; 常用指令：LDI MOV ADD SUB CMP/CMPI Jcc(JEQ JNE JCS JCC JMI JPL) JMP
+;           LD/ST [addr] 或 [Rs]、IN/OUT 端口、CALL/RET、PUSH/POP、EI/DI/IRET、HALT
+; 伪指令：.org .db .equ   注释：; 或 //
 
-START:
+start:
     ; 在此编写代码
-
     HALT
 `
   }

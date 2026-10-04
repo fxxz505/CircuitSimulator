@@ -1,11 +1,5 @@
 <template>
-  <div v-if="visible" class="state-viewer-overlay" @click.self="close">
-    <div class="state-viewer-dialog">
-      <div class="dialog-header">
-        <h3>{{ title }}</h3>
-        <button class="close-btn" @click="close">×</button>
-      </div>
-      <div class="dialog-body">
+  <BaseDialog :title="title" width="400px" max-height="80vh" @close="close">
         <div v-if="compType === 'COUNTER4'" class="state-section">
           <div class="state-row">
             <span class="state-label">当前计数值</span>
@@ -119,24 +113,21 @@
             </div>
           </div>
         </div>
-      </div>
-      <div class="dialog-footer">
-        <button class="btn" @click="close">关闭</button>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <button type="button" class="ui-btn" @click="close">关闭</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 
 const props = defineProps({
   component: Object
 })
 
 const emit = defineEmits(['close'])
-
-const visible = ref(true)
 
 const comp = computed(() => props.component)
 const compType = computed(() => comp.value?.type || '')
@@ -237,86 +228,11 @@ const outputPorts = computed(() => {
 })
 
 function close() {
-  visible.value = false
   emit('close')
 }
 </script>
 
 <style scoped>
-.state-viewer-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.15s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.state-viewer-dialog {
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px;
-  width: 400px;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  animation: slideUp 0.2s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.dialog-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  background: #2a2a2a;
-  border-bottom: 1px solid #3c3c3c;
-}
-
-.dialog-header h3 {
-  margin: 0;
-  color: #e0e0e0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.close-btn:hover {
-  color: #fff;
-  background: #c42b1c;
-}
-
-.dialog-body {
-  padding: 16px 18px;
-  overflow-y: auto;
-  flex: 1;
-}
-
 .state-section {
   margin-bottom: 20px;
 }
@@ -580,27 +496,4 @@ function close() {
   text-shadow: 0 0 4px #4ec9b0;
 }
 
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 18px;
-  background: #2a2a2a;
-  border-top: 1px solid #3c3c3c;
-}
-
-.btn {
-  padding: 7px 16px;
-  border-radius: 4px;
-  border: none;
-  cursor: pointer;
-  font-size: 12px;
-  background: #3c3c3c;
-  color: #ccc;
-  transition: all 0.15s;
-}
-
-.btn:hover {
-  background: #4c4c4c;
-}
 </style>

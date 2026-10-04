@@ -1,10 +1,12 @@
 <template>
-  <div v-if="visible" class="instruction-editor-overlay" @click.self="close">
-    <div class="instruction-editor">
-      <div class="editor-header">
-        <h3>汇编程序编辑器</h3>
-        <button class="close-btn" @click="close">×</button>
-      </div>
+  <BaseDialog
+    title="汇编程序编辑器"
+    width="min(1000px, 90vw)"
+    max-height="80vh"
+    dialog-class="ie-dialog"
+    body-class="ie-body"
+    @close="close"
+  >
       <div class="editor-body">
         <div class="editor-sidebar">
           <div class="sidebar-section">
@@ -16,9 +18,12 @@
           </div>
           <div class="sidebar-section">
             <h4>指令参考</h4>
+            <ul class="isa-summary">
+              <li v-for="(s, i) in isaSummary" :key="i">{{ s }}</li>
+            </ul>
             <div class="instruction-ref">
-              <div v-for="instr in instructions" :key="instr.opcode" class="instr-item">
-                <code>{{ instr.mnemonic }}</code>
+              <div v-for="instr in instructions" :key="instr.id" class="instr-item" :title="instr.desc + '\n标志: ' + instr.flagsText + '\n编码: ' + instr.encoding">
+                <code>{{ instr.syntax }}</code>
                 <span>{{ instr.desc }}</span>
               </div>
             </div>
@@ -31,23 +36,30 @@
             <span class="status-msg" :class="{ error: lastError }">{{ statusMessage }}</span>
           </div>
           <div class="code-editor-container">
-            <div class="line-numbers">
-              <div v-for="n in lineCount" :key="n">{{ n }}</div>
+            <div class="line-numbers" ref="lineNumbersRef">
+              <div v-for="n in lineCount" :key="n" :class="{ 'err-line': errorLines.has(n) }" :title="errorText(n)">{{ n }}</div>
             </div>
             <textarea
               ref="codeTextarea"
               v-model="code"
               @input="onCodeChange"
               @keydown="handleKeydown"
+              @scroll="syncScroll"
               class="code-editor"
               spellcheck="false"
               placeholder="在此输入汇编代码..."
             ></textarea>
           </div>
+          <div v-if="errors.length" class="error-list">
+            <div v-for="(e, i) in errors" :key="i" class="error-item" @click="gotoLine(e.line)">
+              <span class="err-ln">第 {{ e.line }} 行</span>
+              <span class="err-msg">{{ e.message }}</span>
+            </div>
+          </div>
           <div class="machine-code-output">
             <h4>机器码输出</h4>
             <div class="hex-display">
-              <span v-for="(word, idx) in machineCode" :key="idx" class="hex-word">
+              <span v-for="(word, idx) in machineCode" :key="idx" class="hex-word" :title="'0x' + idx.toString(16).toUpperCase().padStart(2, '0') + ': ' + disassemble(word)">
                 {{ formatHex(word) }}
               </span>
               <span v-if="machineCode.length === 0" class="empty-msg">等待汇编...</span>
@@ -55,22 +67,24 @@
           </div>
         </div>
       </div>
-      <div class="editor-footer">
-        <button class="btn btn-success" @click="loadToROM" :disabled="machineCode.length === 0">
-          加载到ROM
-        </button>
-        <span class="rom-info" v-if="romComponent">
-          ROM: {{ romComponent.id.substring(0, 8) }}... | 已用 {{ machineCode.length }}/256 字节
-        </span>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <span class="rom-info" v-if="romComponent">
+        ROM: {{ romComponent.id.substring(0, 8) }}... | 已用 {{ machineCode.length }}/256 字
+      </span>
+      <button type="button" class="btn btn-success" @click="loadToROM" :disabled="machineCode.length === 0">
+        加载到ROM
+      </button>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, nextTick } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 import { ASM_TEMPLATES, getTemplateById } from '../constants/asmTemplates'
-import { INSTRUCTION_FORMATS, REGISTERS } from '../constants/assemblyInstructions'
+import { INSTRUCTION_DOCS, ISA_SUMMARY } from '../constants/assemblyInstructions'
+import { assemble as assembleSource } from '../sim/assembler.js'
+import { disassemble } from '../sim/isa.js'
 
 const props = defineProps({
   romComponent: Object
@@ -78,39 +92,53 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'load'])
 
-const visible = ref(true)
-const code = ref(props.romComponent?.assemblySource || '; 在此输入汇编代码\n\nSTART:\n    LDI R0, 0x0\n    HALT\n')
+const code = ref(props.romComponent?.assemblySource || '; 在此输入汇编代码\n\nstart:\n    LDI R0, 0\n    HALT\n')
 const machineCode = ref([])
+const lastResult = ref(null)
+const errors = ref([])
 const statusMessage = ref('')
 const lastError = ref(false)
 const selectedTemplate = ref('empty')
 const currentTemplateDesc = ref('空白模板')
 const codeTextarea = ref(null)
+const lineNumbersRef = ref(null)
 
-const lineCount = computed(() => {
-  return code.value.split('\n').length
-})
+const lineCount = computed(() => code.value.split('\n').length)
+const errorLines = computed(() => new Set(errors.value.map(e => e.line)))
 
 const templates = ASM_TEMPLATES
-const instructions = Object.values(INSTRUCTION_FORMATS).map(f => ({
-  opcode: f.opcode,
-  mnemonic: f.format.split(' ')[0],
-  desc: f.format
-}))
+const instructions = INSTRUCTION_DOCS
+const isaSummary = ISA_SUMMARY
+
+function errorText(n) {
+  return errors.value.filter(e => e.line === n).map(e => e.message).join('\n')
+}
 
 function loadTemplate() {
   const tpl = getTemplateById(selectedTemplate.value)
   if (tpl) {
     code.value = tpl.source
     currentTemplateDesc.value = tpl.description
-    machineCode.value = []
-    statusMessage.value = ''
+    resetOutput()
   }
 }
 
-function onCodeChange() {
-  statusMessage.value = ''
+function resetOutput() {
   machineCode.value = []
+  lastResult.value = null
+  errors.value = []
+  statusMessage.value = ''
+  lastError.value = false
+}
+
+function onCodeChange() {
+  machineCode.value = []
+  lastResult.value = null
+  statusMessage.value = ''
+}
+
+function syncScroll(e) {
+  if (lineNumbersRef.value) lineNumbersRef.value.scrollTop = e.target.scrollTop
 }
 
 function handleKeydown(e) {
@@ -123,217 +151,43 @@ function handleKeydown(e) {
       e.target.selectionStart = e.target.selectionEnd = start + 4
     })
   }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault()
+    assemble()
+  }
+}
+
+function gotoLine(line) {
+  const ta = codeTextarea.value
+  if (!ta) return
+  const lines = code.value.split('\n')
+  let pos = 0
+  for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1
+  ta.focus()
+  ta.selectionStart = pos
+  ta.selectionEnd = pos + (lines[line - 1] || '').length
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 19.5
+  ta.scrollTop = Math.max(0, (line - 3) * lh)
 }
 
 function assemble() {
-  try {
-    // 使用useAssembler的汇编逻辑，但内联实现
-    const lines = code.value.split('\n')
-    const labels = {}
-    const parsedLines = []
-    const validMnemonics = Object.keys(INSTRUCTION_FORMATS)
-
-    // 第一遍：收集标签
-    let addr = 0
-    for (const line of lines) {
-      let trimmed = line.trim()
-      const commentIdx = trimmed.indexOf(';')
-      if (commentIdx >= 0) {
-        trimmed = trimmed.substring(0, commentIdx).trim()
-      }
-      if (!trimmed) continue
-
-      // 检查是否是标签
-      if (trimmed.endsWith(':')) {
-        const labelName = trimmed.slice(0, -1).trim()
-        if (labels[labelName] !== undefined) {
-          statusMessage.value = `重复的标签: ${labelName}`
-          lastError.value = true
-          return
-        }
-        labels[labelName] = addr
-        continue
-      }
-
-      // 解析指令
-      const parts = trimmed.split(/[\s,]+/).filter(p => p)
-      const mnemonic = parts[0].toUpperCase()
-
-      // 支持所有指令 + IN/OUT 扩展
-      if (validMnemonics.includes(mnemonic) || mnemonic === 'IN' || mnemonic === 'OUT') {
-        parsedLines.push({ addr, mnemonic, operands: parts.slice(1), line: trimmed })
-        addr++
-      } else {
-        statusMessage.value = `未知指令: ${mnemonic}`
-        lastError.value = true
-        return
-      }
-    }
-
-    // 辅助函数：解析操作数
-    function parseOperand(op) {
-      if (!op) return null
-      op = op.trim().toUpperCase()
-      // 寄存器 R0-R3
-      if (op.startsWith('R') && op.length === 2 && '0123'.includes(op[1])) {
-        return { type: 'reg', value: parseInt(op[1]) }
-      }
-      // 内存地址 [addr] 或 [Rn]
-      if (op.startsWith('[') && op.endsWith(']')) {
-        const inner = op.substring(1, op.length - 1).trim()
-        if (inner.startsWith('R') && inner.length === 2 && '0123'.includes(inner[1])) {
-          return { type: 'mem_reg', value: parseInt(inner[1]) }
-        }
-        return { type: 'mem_addr', value: parseNumber(inner) }
-      }
-      // 标签引用
-      if (labels[op] !== undefined) {
-        return { type: 'label', value: labels[op] }
-      }
-      // 立即数
-      return { type: 'imm', value: parseNumber(op) }
-    }
-
-    function parseNumber(str) {
-      if (!str) return 0
-      str = str.trim()
-      if (str.startsWith('0X')) return parseInt(str.substring(2), 16) || 0
-      if (str.startsWith('0B')) return parseInt(str.substring(2), 2) || 0
-      return parseInt(str, 10) || 0
-    }
-
-    // 第二遍：生成机器码
+  const r = assembleSource(code.value)
+  lastResult.value = r
+  errors.value = r.errors
+  if (!r.ok) {
     machineCode.value = []
-    for (const pl of parsedLines) {
-      const ops = pl.operands.map(parseOperand)
-      const format = INSTRUCTION_FORMATS[pl.mnemonic]
-      let instruction = 0
-
-      switch (pl.mnemonic) {
-        case 'LOAD': {
-          const regA = ops[0]?.value || 0
-          const addr8 = ops[1]?.type === 'mem_addr' ? (ops[1].value & 0xFF) : (ops[1]?.value || 0)
-          instruction = (0x0 << 12) | ((regA & 0xF) << 8) | (addr8 & 0xFF)
-          break
-        }
-        case 'STORE': {
-          const regA = ops[0]?.value || 0
-          const addr8 = ops[1]?.type === 'mem_addr' ? (ops[1].value & 0xFF) : (ops[1]?.value || 0)
-          instruction = (0x1 << 12) | ((regA & 0xF) << 8) | (addr8 & 0xFF)
-          break
-        }
-        case 'ADD': {
-          const regA = ops[0]?.value || 0
-          const regB = ops[1]?.value || 0
-          instruction = (0x2 << 12) | ((regA & 0xF) << 8) | ((regB & 0xF) << 4)
-          break
-        }
-        case 'SUB': {
-          const regA = ops[0]?.value || 0
-          const regB = ops[1]?.value || 0
-          instruction = (0x3 << 12) | ((regA & 0xF) << 8) | ((regB & 0xF) << 4)
-          break
-        }
-        case 'AND': {
-          const regA = ops[0]?.value || 0
-          const regB = ops[1]?.value || 0
-          instruction = (0x4 << 12) | ((regA & 0xF) << 8) | ((regB & 0xF) << 4)
-          break
-        }
-        case 'OR': {
-          const regA = ops[0]?.value || 0
-          const regB = ops[1]?.value || 0
-          instruction = (0x5 << 12) | ((regA & 0xF) << 8) | ((regB & 0xF) << 4)
-          break
-        }
-        case 'NOT': {
-          const regA = ops[0]?.value || 0
-          instruction = (0x6 << 12) | ((regA & 0xF) << 8)
-          break
-        }
-        case 'JMP': {
-          const addr8 = ops[0]?.type === 'label' ? (ops[0].value & 0xFF) : (ops[0]?.value || 0)
-          instruction = (0x7 << 12) | (addr8 & 0xFF)
-          break
-        }
-        case 'JZ': {
-          const regA = ops[0]?.value || 0
-          const addr8 = ops[1]?.type === 'label' ? (ops[1].value & 0xFF) : (ops[1]?.value || 0)
-          instruction = (0x8 << 12) | ((regA & 0xF) << 8) | (addr8 & 0xFF)
-          break
-        }
-        case 'JNZ': {
-          const regA = ops[0]?.value || 0
-          const addr8 = ops[1]?.type === 'label' ? (ops[1].value & 0xFF) : (ops[1]?.value || 0)
-          instruction = (0x9 << 12) | ((regA & 0xF) << 8) | (addr8 & 0xFF)
-          break
-        }
-        case 'MOV': {
-          const regA = ops[0]?.value || 0
-          const regB = ops[1]?.value || 0
-          instruction = (0xA << 12) | ((regA & 0xF) << 8) | ((regB & 0xF) << 4)
-          break
-        }
-        case 'LDI': {
-          const regA = ops[0]?.value || 0
-          const imm = ops[1]?.type === 'label' ? (ops[1].value & 0xF) : (ops[1]?.value || 0)
-          instruction = (0xB << 12) | ((regA & 0xF) << 8) | (imm & 0xF)
-          break
-        }
-        case 'SHL': {
-          const regA = ops[0]?.value || 0
-          instruction = (0xC << 12) | ((regA & 0xF) << 8)
-          break
-        }
-        case 'SHR': {
-          const regA = ops[0]?.value || 0
-          instruction = (0xD << 12) | ((regA & 0xF) << 8)
-          break
-        }
-        case 'CMP': {
-          const regA = ops[0]?.value || 0
-          const regB = ops[1]?.value || 0
-          instruction = (0xE << 12) | ((regA & 0xF) << 8) | ((regB & 0xF) << 4)
-          break
-        }
-        case 'HALT': {
-          instruction = 0xF000
-          break
-        }
-        case 'OUT': {
-          const regA = ops[0]?.value || 0
-          const port = ops[1]?.value || 0
-          instruction = (0x1 << 12) | ((regA & 0xF) << 8) | ((port | 0x80) & 0xFF)
-          break
-        }
-        case 'IN': {
-          const regA = ops[0]?.value || 0
-          const port = ops[1]?.value || 0
-          instruction = (0x0 << 12) | ((regA & 0xF) << 8) | ((port | 0x80) & 0xFF)
-          break
-        }
-        default: {
-          statusMessage.value = `未知指令: ${pl.mnemonic}`
-          lastError.value = true
-          return
-        }
-      }
-
-      machineCode.value.push(instruction & 0xFFFF)
-    }
-
-    statusMessage.value = `汇编成功! ${machineCode.value.length} 条指令`
-    lastError.value = false
-  } catch (err) {
-    statusMessage.value = `汇编错误: ${err.message}`
+    statusMessage.value = `汇编失败：${r.errors.length} 个错误（第 ${r.errors[0].line} 行：${r.errors[0].message}）`
     lastError.value = true
+    return
   }
+  machineCode.value = r.words
+  statusMessage.value = `汇编成功！共 ${r.words.length} 字`
+  lastError.value = false
 }
 
 function clear() {
   code.value = ''
-  machineCode.value = []
-  statusMessage.value = ''
+  resetOutput()
 }
 
 function formatHex(word) {
@@ -342,8 +196,11 @@ function formatHex(word) {
 
 function loadToROM() {
   if (machineCode.value.length === 0 || !props.romComponent) return
-  if (props.romComponent) {
-    props.romComponent.assemblySource = code.value
+  props.romComponent.assemblySource = code.value
+  // 源码行映射与符号表：供调试面板高亮源码行、显示标签
+  if (lastResult.value) {
+    props.romComponent.sourceMap = { ...lastResult.value.lineMap }
+    props.romComponent.symbols = { ...lastResult.value.symbols }
   }
   emit('load', machineCode.value, props.romComponent)
   statusMessage.value = '已加载到ROM!'
@@ -351,76 +208,20 @@ function loadToROM() {
 }
 
 function close() {
-  visible.value = false
   emit('close')
 }
 </script>
 
 <style scoped>
-.instruction-editor-overlay {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.15s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.instruction-editor {
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px;
-  width: 90%;
-  max-width: 1000px;
+/* 外壳（遮罩/标题栏/关闭按钮/焦点管理）由 BaseDialog 提供 */
+:deep(.ie-dialog) {
   height: 80vh;
+}
+
+:deep(.ie-body) {
+  padding: 0;
   display: flex;
-  flex-direction: column;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  animation: slideUp 0.2s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.editor-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  background: #2a2a2a;
-  border-bottom: 1px solid #3c3c3c;
-}
-
-.editor-header h3 {
-  margin: 0;
-  color: #e0e0e0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.close-btn:hover {
-  color: #fff;
-  background: #c42b1c;
+  overflow: hidden;
 }
 
 .editor-body {
@@ -603,21 +404,51 @@ function close() {
   border-radius: 3px;
 }
 
+.isa-summary {
+  margin: 0 0 8px 0;
+  padding-left: 14px;
+  color: #888;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.line-numbers .err-line {
+  color: #fff;
+  background: #c42b1c;
+}
+
+.line-numbers {
+  overflow: hidden;
+}
+
+.error-list {
+  background: #2a1515;
+  border-top: 1px solid #5a2a2a;
+  max-height: 110px;
+  overflow-y: auto;
+  padding: 6px 16px;
+  font-size: 12px;
+}
+
+.error-item {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.error-item:hover .err-msg { text-decoration: underline; }
+.err-ln { color: #ff8a80; font-family: monospace; white-space: nowrap; }
+.err-msg { color: #f0c0c0; }
+
 .empty-msg {
   color: #555;
   font-style: italic;
 }
 
-.editor-footer {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 18px;
-  background: #2a2a2a;
-  border-top: 1px solid #3c3c3c;
-}
-
 .rom-info {
+  margin-right: auto;
+  align-self: center;
   color: #888;
   font-size: 11px;
   font-family: monospace;

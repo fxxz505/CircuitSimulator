@@ -1,57 +1,56 @@
 <template>
-  <div class="clock-settings-overlay" @click.self="close">
-    <div class="clock-settings-dialog">
-      <div class="dialog-header">
-        <h3>{{ isOscillator ? '振荡器参数设置' : '时钟参数设置' }}</h3>
-        <button class="close-btn" @click="close">×</button>
-      </div>
-      <div class="dialog-body">
-        <div class="setting-group">
-          <label>频率: {{ settings.frequency }} Hz <span v-if="freqCapped" class="warn">（已限制：仿真速度 {{ clockSpeed }} tps，最大 {{ maxFreq }} Hz）</span></label>
-          <input type="range" v-model.number="settings.frequency" :min="1" :max="maxFreq" @input="updateClock" />
-          <div class="range-labels"><span>1 Hz</span><span>{{ maxFreq }} Hz</span></div>
-        </div>
-        <div class="setting-group">
-          <label>占空比: {{ settings.dutyCycle }}%</label>
-          <input type="range" v-model.number="settings.dutyCycle" min="10" max="90" @input="updateClock" />
-          <div class="range-labels"><span>10%</span><span>90%</span></div>
-        </div>
-        <div class="setting-group">
-          <label>相位:</label>
-          <div class="phase-selector">
-            <button v-for="p in [0, 90, 180, 270]" :key="p"
-                    :class="{ active: settings.phase === p }"
-                    @click="settings.phase = p; updateClock()">
-              {{ p }}°
-            </button>
-          </div>
-        </div>
-        <div class="setting-group">
-          <label class="toggle-label">
-            <input type="checkbox" v-model="settings.enabled" @change="updateClock" />
-            启用{{ isOscillator ? '振荡器' : '时钟' }}
-          </label>
-        </div>
-        <div class="waveform-preview">
-          <canvas ref="waveformCanvas" width="300" height="80"></canvas>
-        </div>
-      </div>
-      <div class="dialog-footer">
-        <button @click="close">关闭</button>
+  <BaseDialog :title="isOscillator ? '振荡器参数设置' : '时钟参数设置'" width="380px" @close="close">
+    <div class="setting-group">
+      <label>频率：{{ settings.frequency }} Hz <span v-if="freqCapped" class="warn">（已限制：仿真速度 {{ clockSpeed }} tps，最大 {{ maxFreq }} Hz）</span></label>
+      <input v-model.number="settings.frequency" type="range" :min="1" :max="maxFreq" aria-label="频率" @input="updateClock" @change="commit" />
+      <div class="range-labels"><span>1 Hz</span><span>{{ maxFreq }} Hz</span></div>
+    </div>
+    <div class="setting-group">
+      <label>占空比：{{ settings.dutyCycle }}%</label>
+      <input v-model.number="settings.dutyCycle" type="range" min="10" max="90" aria-label="占空比" @input="updateClock" @change="commit" />
+      <div class="range-labels"><span>10%</span><span>90%</span></div>
+    </div>
+    <div class="setting-group">
+      <label>相位：</label>
+      <div class="phase-selector">
+        <button
+          v-for="p in [0, 90, 180, 270]"
+          :key="p"
+          type="button"
+          class="ui-btn ui-btn-sm"
+          :class="{ 'ui-btn-primary': settings.phase === p }"
+          :aria-pressed="settings.phase === p"
+          @click="settings.phase = p; updateClock(); commit()"
+        >
+          {{ p }}°
+        </button>
       </div>
     </div>
-  </div>
+    <div class="setting-group">
+      <label class="toggle-label">
+        <input v-model="settings.enabled" type="checkbox" @change="updateClock(); commit()" />
+        启用{{ isOscillator ? '振荡器' : '时钟' }}
+      </label>
+    </div>
+    <div class="waveform-preview">
+      <canvas ref="waveformCanvas" width="300" height="80" aria-label="波形预览"></canvas>
+    </div>
+    <template #footer>
+      <button type="button" class="ui-btn" @click="close">关闭</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { ref, watch, nextTick, computed } from 'vue'
+import { ref, watch, nextTick, computed, onMounted } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 
 const props = defineProps({
   clockComponent: Object,
   clockSpeed: { type: Number, default: 5 }
 })
 
-const emit = defineEmits(['close', 'update'])
+const emit = defineEmits(['close', 'update', 'commit'])
 
 const waveformCanvas = ref(null)
 const isOscillator = computed(() => props.clockComponent?.type === 'OSCILLATOR')
@@ -130,77 +129,22 @@ function drawWaveform() {
   ctx.stroke()
 }
 
+// 松开滑块 / 点击按钮时提交一次（App 据此保存撤销历史）
+function commit() {
+  emit('commit')
+}
+
 function close() {
   emit('close')
 }
+
+onMounted(() => {
+  freqCapped.value = (props.clockComponent?.frequency || 1) > maxFreq.value
+  nextTick(drawWaveform)
+})
 </script>
 
 <style scoped>
-.clock-settings-overlay {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.15s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.clock-settings-dialog {
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px;
-  padding: 0;
-  min-width: 360px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  animation: slideUp 0.2s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.dialog-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  background: #2a2a2a;
-  border-bottom: 1px solid #3c3c3c;
-}
-
-.dialog-header h3 {
-  margin: 0;
-  color: #e0e0e0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.close-btn:hover {
-  color: #fff;
-  background: #c42b1c;
-}
-
-.dialog-body { padding: 16px 18px; }
-
 .setting-group { margin-bottom: 20px; }
 
 .setting-group label {
@@ -214,29 +158,13 @@ function close() {
 
 .setting-group input[type="range"] {
   width: 100%;
-  height: 4px;
-  -webkit-appearance: none;
-  appearance: none;
-  background: #3c3c3c;
-  border-radius: 2px;
-  outline: none;
-}
-
-.setting-group input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #0078d4;
-  cursor: pointer;
-  border: none;
+  accent-color: #0078d4;
 }
 
 .range-labels {
   display: flex;
   justify-content: space-between;
-  color: #666;
+  color: #888;
   font-size: 11px;
   margin-top: 4px;
 }
@@ -246,30 +174,12 @@ function close() {
   gap: 6px;
 }
 
-.phase-selector button {
+.phase-selector .btn {
   flex: 1;
-  padding: 7px;
-  background: #2d2d2d;
-  border: 1px solid #3c3c3c;
-  color: #ccc;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 12px;
-  transition: all 0.15s;
-}
-
-.phase-selector button:hover {
-  background: #3c3c3c;
-}
-
-.phase-selector button.active {
-  background: #0078d4;
-  border-color: #0078d4;
-  color: #fff;
 }
 
 .toggle-label {
-  display: flex;
+  display: flex !important;
   align-items: center;
   gap: 8px;
   cursor: pointer;
@@ -280,27 +190,5 @@ function close() {
   border-radius: 4px;
   padding: 10px;
   border: 1px solid #3c3c3c;
-}
-
-.dialog-footer {
-  padding: 12px 18px;
-  background: #2a2a2a;
-  border-top: 1px solid #3c3c3c;
-  text-align: right;
-}
-
-.dialog-footer button {
-  padding: 7px 18px;
-  background: #3c3c3c;
-  border: 1px solid #4c4c4c;
-  color: #e0e0e0;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 12px;
-  transition: all 0.15s;
-}
-
-.dialog-footer button:hover {
-  background: #4c4c4c;
 }
 </style>

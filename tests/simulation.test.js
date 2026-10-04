@@ -218,3 +218,91 @@ describe('电路数据完整性', () => {
     }
   })
 })
+
+describe('10x20 writable pixel display', () => {
+  function createDisplayBench() {
+    const { circuit, sim } = newBench()
+    const display = circuit.addComponent('PIXEL_DISPLAY_10X20', 300, 0)
+    const sources = Array.from({ length: 12 }, (_, index) => {
+      const source = circuit.addComponent('SWITCH', 0, index * 40)
+      circuit.addWire(source, 0, display, index)
+      return source
+    })
+    return { circuit, sim, display, sources }
+  }
+
+  function drive(sources, index, value) {
+    setSource(sources[index], value)
+  }
+
+  function setAddress(sources, address) {
+    for (let bit = 0; bit < 8; bit++) {
+      drive(sources, bit, (address >> bit) & 1)
+    }
+  }
+
+  function pulseWrite(sim, sources) {
+    drive(sources, 10, 0)
+    sim.simulate()
+    drive(sources, 10, 1)
+    sim.simulate()
+  }
+
+  it('writes pixels only on a rising clock edge when WE is enabled', () => {
+    const { sim, display, sources } = createDisplayBench()
+    setAddress(sources, 37)
+    drive(sources, 8, 1)
+    drive(sources, 9, 1)
+
+    sim.simulate()
+    expect(display.state.pixels[37]).toBe(0)
+
+    pulseWrite(sim, sources)
+    expect(display.state.pixels[37]).toBe(1)
+
+    setAddress(sources, 38)
+    drive(sources, 8, 1)
+    sim.simulate()
+    expect(display.state.pixels[38]).toBe(0)
+
+    drive(sources, 10, 0)
+    sim.simulate()
+    drive(sources, 9, 0)
+    pulseWrite(sim, sources)
+    expect(display.state.pixels[38]).toBe(0)
+  })
+
+  it('ignores addresses outside the 200-pixel framebuffer', () => {
+    const { sim, display, sources } = createDisplayBench()
+    setAddress(sources, 200)
+    drive(sources, 8, 1)
+    drive(sources, 9, 1)
+    pulseWrite(sim, sources)
+
+    expect(display.state.pixels).toHaveLength(200)
+    expect(display.state.pixels.every(value => value === 0)).toBe(true)
+  })
+
+  it('clears all pixels through CLR and simulation reset', () => {
+    const { sim, display, sources } = createDisplayBench()
+    setAddress(sources, 199)
+    drive(sources, 8, 1)
+    drive(sources, 9, 1)
+    pulseWrite(sim, sources)
+    expect(display.state.pixels[199]).toBe(1)
+
+    drive(sources, 11, 1)
+    sim.simulate()
+    expect(display.state.pixels.every(value => value === 0)).toBe(true)
+
+    drive(sources, 11, 0)
+    drive(sources, 10, 0)
+    setAddress(sources, 0)
+    pulseWrite(sim, sources)
+    expect(display.state.pixels[0]).toBe(1)
+
+    sim.resetSimulation()
+    expect(display.state.pixels).toHaveLength(200)
+    expect(display.state.pixels.every(value => value === 0)).toBe(true)
+  })
+})

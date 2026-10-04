@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # 仅 main 分支部署（手动触发时也要求在 main 上）
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

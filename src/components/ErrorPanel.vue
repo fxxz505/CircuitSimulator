@@ -1,15 +1,15 @@
 <template>
-  <div class="error-panel" v-if="visible" ref="panelRef" :style="panelStyle">
+  <div v-if="visible" ref="panelRef" class="error-panel" :style="panelStyle" role="region" aria-label="电路诊断">
     <div class="panel-header" @mousedown="startDrag">
       <div class="panel-title">
         <span class="panel-icon">⚠️</span>
         <h3>电路诊断</h3>
       </div>
       <div class="panel-controls">
-        <button class="ctrl-btn minimize-btn" @click="minimized = !minimized" :title="minimized ? '展开' : '最小化'">
+        <button type="button" class="ctrl-btn minimize-btn" :title="minimized ? '展开' : '最小化'" :aria-label="minimized ? '展开' : '最小化'" @click="minimized = !minimized">
           {{ minimized ? '▢' : '—' }}
         </button>
-        <button class="ctrl-btn close-btn" @click="$emit('close')" title="关闭">✕</button>
+        <button type="button" class="ctrl-btn close-btn" title="关闭" aria-label="关闭电路诊断" @click="$emit('close')">✕</button>
       </div>
     </div>
     
@@ -21,7 +21,17 @@
         <span class="scan-time" v-if="lastScanTime">上次扫描: {{ lastScanTime }}</span>
       </div>
 
-      <div v-if="errors.length === 0 && warnings.length === 0" class="no-issues">
+      <div v-if="oscillating" class="issue-list error-list" role="alert">
+        <div class="issue-item error-item">
+          <div class="issue-icon">∿</div>
+          <div class="issue-content">
+            <div class="issue-message">检测到振荡：组合逻辑反馈环在本轮仿真中无法收敛，已停止传播</div>
+            <div class="issue-suggestion">💡 检查是否存在没有经过触发器/锁存器的反馈回路（如奇数个反相器首尾相连）</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="!oscillating && errors.length === 0 && warnings.length === 0" class="no-issues">
         <div class="no-issues-icon">✓</div>
         <div>未检测到问题</div>
       </div>
@@ -58,7 +68,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted, inject, unref } from 'vue'
 
 const props = defineProps({
   errorDetector: {
@@ -68,6 +78,10 @@ const props = defineProps({
 })
 
 defineEmits(['close'])
+
+// App 通过 provide('simulation') 共享仿真对象；oscillation 为真时显示振荡提示
+const simulation = inject('simulation', null)
+const oscillating = computed(() => !!(simulation && unref(simulation.oscillation)))
 
 const errors = ref([])
 const warnings = ref([])

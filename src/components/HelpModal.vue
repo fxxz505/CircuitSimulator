@@ -1,23 +1,21 @@
 <template>
-  <div class="modal-overlay" :class="{ show }" @click.self="$emit('close')">
-    <div class="modal help-modal">
-      <div class="modal-header">
-        <span>📖 元器件说明书</span>
-        <button class="close-btn" @click="$emit('close')" title="关闭 (Esc)">✕</button>
-      </div>
-      <div class="search-bar">
+  <BaseDialog title="📖 元器件说明书" width="960px" max-height="88vh" body-class="help-dialog-body" @close="$emit('close')">
+      <div class="search-bar" role="search">
         <span class="search-icon">🔍</span>
         <input
           ref="searchInputRef"
           v-model="searchQuery"
           type="text"
           class="search-input"
-          placeholder="搜索元器件名称、描述、引脚、公式... (例如: 与门、CPU、CLK、ALU)"
+          placeholder="搜索元器件名称、描述、引脚、公式……（例如：与门、CPU、CLK、ALU）"
+          aria-label="搜索元器件"
+          autofocus
+          @keydown.esc="onSearchEsc"
         />
-        <button v-if="searchQuery" class="search-clear" @click="clearSearch" title="清除">✕</button>
+        <button v-if="searchQuery" type="button" class="search-clear" title="清除" aria-label="清除搜索" @click="clearSearch">✕</button>
       </div>
       <div class="help-layout">
-        <nav class="help-nav" v-show="!searchQuery">
+        <nav v-show="!searchQuery" class="help-nav" aria-label="分类导航">
           <a v-for="sec in sections" :key="sec.id" :href="'#' + sec.id"
              class="nav-item" :class="{ active: activeSection === sec.id }"
              @click.prevent="scrollToSection(sec.id)">
@@ -25,7 +23,7 @@
             <span class="nav-count">{{ sec.count }}</span>
           </a>
         </nav>
-        <div class="modal-body help-body" ref="helpBodyRef">
+        <div ref="helpBodyRef" class="help-body">
           <!-- 搜索结果模式 -->
           <template v-if="searchQuery">
             <div class="search-results-header">
@@ -39,18 +37,22 @@
             <div v-else>
               <div v-for="comp in filteredComponents" :key="comp.id" class="component-card">
                 <div class="component-header">
-                  <span class="component-name" v-html="highlight(comp.id + ' — ' + comp.name)"></span>
+                  <span class="component-name"><HighlightText :text="comp.id + ' — ' + comp.name" :query="searchQuery" /></span>
                   <span class="component-cat-tag">{{ comp.categoryName }}</span>
                 </div>
-                <div class="component-desc" v-html="highlight(comp.description)"></div>
-                <div v-if="comp.expression" class="component-formula" v-html="highlight(comp.expression)"></div>
+                <div class="component-desc"><HighlightText :text="comp.description" :query="searchQuery" /></div>
+                <div v-if="comp.expression" class="component-formula"><HighlightText :text="comp.expression" :query="searchQuery" /></div>
                 <div v-if="comp.pins && comp.pins.length" class="component-truth">
                   <div class="truth-title">引脚:</div>
-                  <div v-for="(pin, i) in comp.pins" :key="i" class="truth-row" v-html="highlight(pin)"></div>
+                  <div v-for="(pin, i) in comp.pins" :key="i" class="truth-row"><HighlightText :text="pin" :query="searchQuery" /></div>
+                </div>
+                <div v-if="comp.config && comp.config.length" class="component-truth">
+                  <div class="truth-title">可配置属性:</div>
+                  <div v-for="(item, i) in comp.config" :key="i" class="truth-row"><HighlightText :text="item" :query="searchQuery" /></div>
                 </div>
                 <div v-if="comp.example" class="component-example">
                   <span class="example-label">使用示例:</span>
-                  <span v-html="highlight(comp.example)"></span>
+                  <HighlightText :text="comp.example" :query="searchQuery" />
                 </div>
                 <div v-if="comp.truthTable && comp.truthTable.length" class="component-truth">
                   <div class="truth-title">真值表:</div>
@@ -75,6 +77,10 @@
                 <div v-if="comp.pins && comp.pins.length" class="component-truth">
                   <div class="truth-title">引脚:</div>
                   <div v-for="(pin, i) in comp.pins" :key="i" class="truth-row">{{ pin }}</div>
+                </div>
+                <div v-if="comp.config && comp.config.length" class="component-truth">
+                  <div class="truth-title">可配置属性:</div>
+                  <div v-for="(item, i) in comp.config" :key="i" class="truth-row">{{ item }}</div>
                 </div>
                 <div v-if="comp.example" class="component-example">
                   <span class="example-label">使用示例:</span>
@@ -115,8 +121,9 @@
               <div class="component-card">
                 <div class="component-desc">
                   <strong>文件操作:</strong><br/>
-                  • 点击「保存」按钮导出电路图为 JSON 文件<br/>
-                  • 点击「加载」按钮导入 JSON 格式的电路图
+                  • 点击「保存」按钮导出电路图为 JSON 文件（含用到的自定义元件定义）<br/>
+                  • 点击「加载」按钮导入 JSON 格式的电路图（自动校验并迁移旧版本存档）<br/>
+                  • 工作区自动保存在浏览器本地，刷新页面后自动恢复
                 </div>
               </div>
               <div class="component-card">
@@ -140,11 +147,13 @@
               <div class="component-card">
                 <div class="component-desc">
                   <strong>快捷键:</strong><br/>
-                  • Ctrl+Z: 撤销<br/>
-                  • Ctrl+Y: 重做<br/>
-                  • Delete: 删除选中的对象<br/>
-                  • Esc: 取消操作<br/>
-                  • Space: 暂停/继续仿真
+                  • Ctrl+Z：撤销<br/>
+                  • Ctrl+Y / Ctrl+Shift+Z：重做<br/>
+                  • Ctrl+C / Ctrl+V：复制 / 粘贴<br/>
+                  • Delete：删除选中的对象<br/>
+                  • Esc：取消操作 / 关闭对话框<br/>
+                  • Space：暂停/继续仿真<br/>
+                  • 对话框打开时画布快捷键不生效
                 </div>
               </div>
             </div>
@@ -290,27 +299,26 @@
           </template>
         </div>
       </div>
-      <div class="modal-footer">
-        <span class="footer-hint">共 {{ totalComponents }} 个元器件 · 在搜索框输入关键词快速查找</span>
-        <button class="btn" @click="$emit('close')">关闭</button>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <span class="footer-hint">共 {{ totalComponents }} 个元器件 · 在搜索框输入关键词快速查找</span>
+      <button type="button" class="ui-btn" @click="$emit('close')">关闭</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch, h } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 import { COMPONENT_DETAILS } from '../constants/componentDetails'
 import { CATEGORIES } from '../constants/componentTypes'
+import { splitHighlight } from '../utils/highlight'
 
-defineProps({
-  show: {
-    type: Boolean,
-    default: false
-  }
-})
+defineEmits(['close'])
 
-const emit = defineEmits(['close'])
+// 关键词高亮：先切分再逐段输出文本节点（由 Vue 转义），不使用 v-html
+const HighlightText = (props) =>
+  splitHighlight(props.text, props.query).map(seg => (seg.hit ? h('mark', seg.text) : seg.text))
+HighlightText.props = ['text', 'query']
 
 const helpBodyRef = ref(null)
 const searchInputRef = ref(null)
@@ -372,7 +380,8 @@ const filteredComponents = computed(() => {
         comp.description,
         comp.expression || '',
         comp.example || '',
-        ...(comp.pins || [])
+        ...(comp.pins || []),
+        ...(comp.config || [])
       ].join(' ').toLowerCase()
       if (haystack.includes(q)) {
         results.push(comp)
@@ -381,20 +390,6 @@ const filteredComponents = computed(() => {
   }
   return results
 })
-
-// 关键词高亮
-function escapeHtml(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function highlight(text) {
-  const q = searchQuery.value.trim()
-  if (!q) return escapeHtml(text)
-  const escaped = escapeHtml(text)
-  const safeQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp('(' + safeQ + ')', 'gi')
-  return escaped.replace(re, '<mark>$1</mark>')
-}
 
 function clearSearch() {
   searchQuery.value = ''
@@ -431,25 +426,21 @@ function handleScroll() {
   }
 }
 
-function handleEsc(e) {
-  if (e.key === 'Escape') {
-    if (searchQuery.value) {
-      clearSearch()
-    } else {
-      emit('close')
-    }
+// 搜索框内按 Esc：有内容时先清空搜索，不关闭对话框
+function onSearchEsc(e) {
+  if (searchQuery.value) {
+    e.stopPropagation()
+    clearSearch()
   }
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', handleEsc)
   if (helpBodyRef.value) {
     helpBodyRef.value.addEventListener('scroll', handleScroll, { passive: true })
   }
 })
 
 onUnmounted(() => {
-  document.removeEventListener('keydown', handleEsc)
   if (helpBodyRef.value) {
     helpBodyRef.value.removeEventListener('scroll', handleScroll)
   }
@@ -465,78 +456,6 @@ watch(() => searchQuery.value, (q) => {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-
-.modal-overlay.show {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.modal {
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px;
-  max-width: 700px;
-  width: 90%;
-  max-height: 88vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  transform: scale(0.95);
-  transition: transform 0.2s ease;
-  overflow: hidden;
-}
-
-.modal-overlay.show .modal {
-  transform: scale(1);
-}
-
-.help-modal {
-  max-width: 960px;
-}
-
-.modal-header {
-  padding: 14px 18px;
-  border-bottom: 1px solid #3c3c3c;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 15px;
-  font-weight: 600;
-  background: #2a2a2a;
-  color: #e0e0e0;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 18px;
-  cursor: pointer;
-  color: #888;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.close-btn:hover {
-  background: #c42b1c;
-  color: #fff;
-}
-
 .search-bar {
   display: flex;
   align-items: center;
@@ -589,6 +508,23 @@ watch(() => searchQuery.value, (q) => {
 .search-clear:hover {
   background: #c42b1c;
   color: #fff;
+}
+
+:deep(.help-dialog-body) {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 76vh;
+}
+
+.footer-hint {
+  margin-right: auto;
+}
+
+.help-body,
+.help-body * {
+  user-select: text;
 }
 
 .help-layout {
@@ -783,39 +719,9 @@ watch(() => searchQuery.value, (q) => {
   margin-top: 8px;
 }
 
-.modal-footer {
-  padding: 12px 18px;
-  border-top: 1px solid #3c3c3c;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  background: #2a2a2a;
-}
-
 .footer-hint {
   font-size: 11px;
   color: #666;
-}
-
-.btn {
-  padding: 8px 20px;
-  border: 1px solid #4c4c4c;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-  background: #3c3c3c;
-  color: #e0e0e0;
-}
-
-.btn:hover {
-  background: #4c4c4c;
-}
-
-.btn:active {
-  background: #555;
 }
 
 :deep(mark) {

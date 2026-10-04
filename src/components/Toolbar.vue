@@ -1,19 +1,19 @@
 <template>
   <div class="toolbar">
     <div class="toolbar-group file-group">
-      <button class="btn btn-icon" @click="$emit('new-circuit')" title="新建电路 (Ctrl+N)">
+      <button type="button" class="btn btn-icon" @click="$emit('new-circuit')" title="新建电路" aria-label="新建电路">
         <span class="btn-emoji">📄</span>
         <span class="btn-label">新建</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('load-circuit')" title="导入电路 (Ctrl+O)">
+      <button type="button" class="btn btn-icon" @click="$emit('load-circuit')" title="导入电路" aria-label="导入电路">
         <span class="btn-emoji">📂</span>
         <span class="btn-label">导入</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('save-circuit')" title="保存电路 (Ctrl+S)">
+      <button type="button" class="btn btn-icon" @click="$emit('save-circuit')" title="保存电路" aria-label="保存电路">
         <span class="btn-emoji">💾</span>
         <span class="btn-label">保存</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('show-examples')" title="示例电路库">
+      <button type="button" class="btn btn-icon" @click="$emit('show-examples')" title="示例电路库" aria-label="示例电路库">
         <span class="btn-emoji">📚</span>
         <span class="btn-label">示例</span>
       </button>
@@ -22,10 +22,10 @@
     <div class="toolbar-divider"></div>
 
     <div class="toolbar-group edit-group">
-      <button class="btn btn-icon" @click="$emit('undo')" title="撤销 (Ctrl+Z)">
+      <button type="button" class="btn btn-icon" :disabled="!canUndo" @click="$emit('undo')" title="撤销 (Ctrl+Z)" aria-label="撤销">
         <span class="btn-emoji">↶</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('redo')" title="重做 (Ctrl+Y)">
+      <button type="button" class="btn btn-icon" :disabled="!canRedo" @click="$emit('redo')" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" aria-label="重做">
         <span class="btn-emoji">↷</span>
       </button>
     </div>
@@ -33,22 +33,23 @@
     <div class="toolbar-divider"></div>
 
     <div class="toolbar-group sim-group">
-      <button class="btn btn-icon btn-play" @click="$emit('toggle-simulation')" 
-              :title="isSimulating ? '暂停仿真 (Space)' : '开始仿真 (Space)'"
+      <button type="button" class="btn btn-icon btn-play" @click="$emit('toggle-simulation')"
+              :title="isSimulating ? '暂停仿真 (Space)' : '开始仿真 (Space)'" :aria-label="isSimulating ? '暂停仿真' : '开始仿真'"
               :class="{ active: isSimulating }">
         <span class="btn-emoji">{{ isSimulating ? '⏸' : '▶' }}</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('step-simulation')" title="单步执行 (S)">
+      <button type="button" class="btn btn-icon" @click="$emit('step-simulation')" title="单步执行 (S)" aria-label="单步执行">
         <span class="btn-emoji">⏭</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('reset-simulation')" title="重置仿真">
+      <button type="button" class="btn btn-icon" @click="$emit('reset-simulation')" title="重置仿真" aria-label="重置仿真">
         <span class="btn-emoji">⏮</span>
       </button>
       <div class="speed-control">
-        <button class="speed-btn" @click="$emit('update:clockSpeed', Math.max(1, clockSpeed - 1))" :disabled="clockSpeed <= 1" title="减速">−</button>
+        <button type="button" class="speed-btn" @click="$emit('update:clockSpeed', Math.max(1, clockSpeed - 1))" :disabled="clockSpeed <= 1" title="减速" aria-label="减速">−</button>
         <div class="speed-slider-wrap">
           <input 
             type="range" 
+            aria-label="仿真速度"
             :value="clockSpeed" 
             @input="$emit('update:clockSpeed', parseInt($event.target.value))"
             min="1" 
@@ -62,7 +63,7 @@
             <span>60</span>
           </div>
         </div>
-        <button class="speed-btn" @click="$emit('update:clockSpeed', Math.min(60, clockSpeed + 1))" :disabled="clockSpeed >= 60" title="加速">+</button>
+        <button type="button" class="speed-btn" @click="$emit('update:clockSpeed', Math.min(60, clockSpeed + 1))" :disabled="clockSpeed >= 60" title="加速" aria-label="加速">+</button>
         <span class="speed-label">{{ clockSpeed }} Hz</span>
       </div>
     </div>
@@ -70,10 +71,10 @@
     <div class="toolbar-divider"></div>
 
     <div class="toolbar-group view-group">
-      <button class="btn btn-icon" @click="$emit('zoom-in')" title="放大">
+      <button type="button" class="btn btn-icon" @click="$emit('zoom-in')" title="放大" aria-label="放大">
         <span class="btn-emoji">🔍+</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('zoom-out')" title="缩小">
+      <button type="button" class="btn btn-icon" @click="$emit('zoom-out')" title="缩小" aria-label="缩小">
         <span class="btn-emoji">🔍-</span>
       </button>
     </div>
@@ -81,22 +82,22 @@
     <div class="toolbar-divider"></div>
 
     <div class="toolbar-group tool-group">
-      <button class="btn btn-icon" @click="$emit('show-truth-table')" title="真值表分析">
+      <button type="button" class="btn btn-icon" @click="$emit('show-truth-table')" title="真值表分析" aria-label="真值表分析">
         <span class="btn-emoji">📊</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('show-expression-to-circuit')" title="表达式转电路">
+      <button type="button" class="btn btn-icon" @click="$emit('show-expression-to-circuit')" title="表达式转电路" aria-label="表达式转电路">
         <span class="btn-emoji">🔤</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('show-error-detection')" title="电路错误检测">
+      <button type="button" class="btn btn-icon" @click="$emit('show-error-detection')" title="电路错误检测" aria-label="电路错误检测">
         <span class="btn-emoji">⚠️</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('toggle-cpu-debug')" title="CPU调试器">
+      <button type="button" class="btn btn-icon" :class="{ active: cpuDebugOpen }" :aria-pressed="cpuDebugOpen" @click="$emit('toggle-cpu-debug')" title="CPU 调试器" aria-label="CPU 调试器">
         <span class="btn-emoji">🔧</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('toggle-command-console')" title="命令控制台">
+      <button type="button" class="btn btn-icon" :class="{ active: consoleOpen }" :aria-pressed="consoleOpen" @click="$emit('toggle-command-console')" title="命令控制台" aria-label="命令控制台">
         <span class="btn-emoji">⌨</span>
       </button>
-      <button class="btn btn-icon" @click="$emit('package-component')" :disabled="!hasSelection" title="打包为自定义组件">
+      <button type="button" class="btn btn-icon" @click="$emit('package-component')" :disabled="!hasSelection" title="打包为自定义组件" aria-label="打包为自定义组件">
         <span class="btn-emoji">📦</span>
       </button>
     </div>
@@ -104,7 +105,7 @@
     <div class="spacer"></div>
 
     <div class="toolbar-group nav-group">
-      <button class="btn btn-text" @click="$emit('show-help')" title="帮助与说明">
+      <button type="button" class="btn btn-text" @click="$emit('show-help')" title="帮助与说明" aria-label="帮助与说明">
         ❓ 帮助
       </button>
     </div>
@@ -121,7 +122,11 @@ defineProps({
   hasSelection: {
     type: Boolean,
     default: false
-  }
+  },
+  canUndo: { type: Boolean, default: true },
+  canRedo: { type: Boolean, default: true },
+  cpuDebugOpen: { type: Boolean, default: false },
+  consoleOpen: { type: Boolean, default: false }
 })
 
 defineEmits([
@@ -194,6 +199,11 @@ defineEmits([
 .btn:hover {
   background: #3c3c3c;
   border-color: #4c4c4c;
+}
+
+.btn-icon.active {
+  background: #0e3a5c;
+  border-color: #0078d4;
 }
 
 .btn:active {

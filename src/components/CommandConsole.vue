@@ -1,8 +1,8 @@
 <template>
-  <div class="cmd-panel" ref="panelRef" :style="panelStyle">
+  <div ref="panelRef" class="cmd-panel" :style="panelStyle" role="region" aria-label="命令控制台">
     <div class="panel-header" @mousedown="startDrag">
       <h3>⌨ 命令控制台</h3>
-      <button class="close-btn" @click="$emit('close')">×</button>
+      <button type="button" class="close-btn" aria-label="关闭命令控制台" @click="$emit('close')">×</button>
     </div>
     <div class="panel-body">
       <div class="log-area" ref="logRef">
@@ -17,7 +17,8 @@
           ref="inputRef"
           v-model="currentInput"
           class="cmd-input"
-          placeholder="输入命令 (help 查看帮助)"
+          placeholder="输入命令（help 查看帮助）"
+          aria-label="命令输入"
           @keydown.enter="execute"
           @keydown.up.prevent="historyUp"
           @keydown.down.prevent="historyDown"
@@ -29,7 +30,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 
 const props = defineProps({
   commandHandler: { type: Function, required: true },
@@ -37,7 +38,7 @@ const props = defineProps({
   initialY: { type: Number, default: 80 }
 })
 
-const emit = defineEmits(['close'])
+defineEmits(['close'])
 
 const log = ref([
   { type: 'info', text: '命令控制台已启动。输入 help 查看可用命令。' }
@@ -80,6 +81,11 @@ function stopDrag() {
   document.removeEventListener('mouseup', stopDrag)
 }
 
+onBeforeUnmount(() => {
+  document.removeEventListener('mousemove', onDrag)
+  document.removeEventListener('mouseup', stopDrag)
+})
+
 function pushLog(text, type = 'out') {
   log.value.push({ type, text })
   nextTick(() => {
@@ -102,7 +108,7 @@ function execute() {
     const result = props.commandHandler(cmd)
     if (result) pushLog(result, 'out')
   } catch (e) {
-    pushLog('错误: ' + e.message, 'error')
+    pushLog('错误：' + e.message, 'error')
   }
   currentInput.value = ''
   nextTick(() => {
@@ -194,6 +200,7 @@ onMounted(() => {
 
 .log-area {
   flex: 1;
+  user-select: text;
   overflow-y: auto;
   padding: 8px 12px;
   font-size: 12px;

@@ -131,8 +131,22 @@ const refreshKey = ref(0)
 const searchQuery = ref('')
 const collapsedCategories = ref(new Set())
 
-// 收藏（localStorage 持久化）
-const favorites = ref(JSON.parse(localStorage.getItem('circuit_favorites') || '[]'))
+// 收藏（localStorage 持久化）；数据损坏时回退为空列表，避免整个应用白屏
+const FAVORITES_KEY = 'circuit_favorites'
+
+function loadFavorites() {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY)
+    if (!raw) return []
+    const data = JSON.parse(raw)
+    return Array.isArray(data) ? data.filter(t => typeof t === 'string') : []
+  } catch (e) {
+    console.warn('收藏数据损坏，已重置：', e)
+    return []
+  }
+}
+
+const favorites = ref(loadFavorites())
 
 function toggleFavorite(type) {
   const idx = favorites.value.indexOf(type)
@@ -141,7 +155,11 @@ function toggleFavorite(type) {
   } else {
     favorites.value.push(type)
   }
-  localStorage.setItem('circuit_favorites', JSON.stringify(favorites.value))
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites.value))
+  } catch (e) {
+    console.warn('保存收藏失败：', e)
+  }
 }
 
 
@@ -221,6 +239,7 @@ function getIcon(type) {
     SEG7CA: '8',
     BCD7SEG: 'BCD',
     DOTMATRIX16: '🔲',
+    PIXEL_DISPLAY_10X20: '\u25a6',
     LCD1602: '🖥',
     HEXDISPLAY: '#',
     ASCII_DISPLAY: '💬',
@@ -322,6 +341,7 @@ function getDesc(type) {
     SEG7CA: '七段数码管(共阳)',
     BCD7SEG: 'BCD转七段译码',
     DOTMATRIX16: '16x16点阵屏',
+    PIXEL_DISPLAY_10X20: '10x20\u53ef\u5199\u50cf\u7d20\u5c4f',
     LCD1602: '1602液晶显示屏',
     HEXDISPLAY: '双十六进制显示',
     ASCII_DISPLAY: 'ASCII字符显示',
@@ -425,6 +445,7 @@ function getKeywords(type) {
     SEG7CA: '七段数码管共阳 7 seg seven segment common anode qi duan guan yang 共阳',
     BCD7SEG: 'bcd转七段译码 bcd 7 seg seven segment qi duan yima 译码',
     DOTMATRIX16: '点阵屏 dot matrix dian zhen ping 16x16 点阵',
+    PIXEL_DISPLAY_10X20: 'pixel display framebuffer 10x20 tetris game screen writable',
     LCD1602: '液晶屏 lcd liquid crystal ye jing ping 1602 液晶',
     HEXDISPLAY: '十六进制显示 hex display shi liu jin zhi hex',
     ASCII_DISPLAY: 'ascii字符显示 ascii character display zi fu xian shi 字符',
@@ -546,7 +567,7 @@ async function onImport(e) {
       updateCategoriesWithCustom()
       refreshKey.value++
     } catch (err) {
-      console.error('Import failed:', err)
+      console.error('导入失败：', err)
       alert('导入失败: ' + err.message)
     }
   }

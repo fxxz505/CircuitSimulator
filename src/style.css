@@ -2,11 +2,10 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  user-select: none;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
   overflow: hidden;
   background: #1e1e1e;
   color: #e0e0e0;
@@ -19,6 +18,15 @@ body {
 #app {
   width: 100vw;
   height: 100vh;
+}
+
+/* 禁止文本选择只作用于画布与工具栏等交互区域；帮助文档、控制台输出等保持可复制 */
+.toolbar,
+.canvas-container,
+.component-library .component-item,
+button {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 ::-webkit-scrollbar {
@@ -43,15 +51,94 @@ body {
   background: transparent;
 }
 
-input, textarea, select {
-  font-family: inherit;
-}
-
-button {
+input, textarea, select, button {
   font-family: inherit;
 }
 
 ::selection {
   background: #264f78;
   color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid #4a9eff;
+  outline-offset: 1px;
+}
+
+/* ==================== 公共按钮（对话框共用） ==================== */
+.ui-btn {
+  padding: 7px 16px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 12px;
+  background: #3c3c3c;
+  color: #ccc;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.ui-btn:hover:not(:disabled) {
+  background: #4c4c4c;
+}
+
+.ui-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-btn-primary {
+  background: #0078d4;
+  color: #fff;
+}
+
+.ui-btn-primary:hover:not(:disabled) {
+  background: #1a8ae8;
+}
+
+.ui-btn-warning {
+  background: #e17055;
+  color: #fff;
+}
+
+.ui-btn-warning:hover:not(:disabled) {
+  background: #d35440;
+}
+
+.ui-btn-sm {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+/* ==================== 表单（对话框共用） ==================== */
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.form-row > label {
+  flex: 0 0 110px;
+  font-size: 12px;
+  color: #ccc;
+}
+
+.form-input {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  color: #e0e0e0;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: #0078d4;
+}
+
+.mono {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
 }

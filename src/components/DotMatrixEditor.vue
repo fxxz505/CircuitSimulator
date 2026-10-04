@@ -1,11 +1,5 @@
 <template>
-  <div v-if="visible" class="dotmatrix-editor-overlay" @click.self="close">
-    <div class="dotmatrix-editor-dialog">
-      <div class="dialog-header">
-        <h3>16×16 点阵屏字模编辑器</h3>
-        <button class="close-btn" @click="close">×</button>
-      </div>
-      <div class="dialog-body">
+  <BaseDialog title="16×16 点阵屏字模编辑器" width="800px" @close="close">
         <div class="editor-layout">
           <div class="char-selector">
             <div class="selector-label">选择字模地址:</div>
@@ -28,8 +22,8 @@
               </div>
             </div>
             <div class="actions-section">
-              <button class="btn btn-warning" @click="clearChar">清空当前</button>
-              <button class="btn btn-danger" @click="clearAll">清空全部</button>
+              <button class="ui-btn ui-btn-warning" @click="clearChar">清空当前</button>
+              <button class="ui-btn btn-danger" @click="clearAll">清空全部</button>
             </div>
           </div>
           <div class="pixel-editor">
@@ -67,24 +61,22 @@
             </div>
           </div>
         </div>
-      </div>
-      <div class="dialog-footer">
-        <button class="btn" @click="close">关闭</button>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <button type="button" class="ui-btn" @click="close">关闭</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 
 const props = defineProps({
   component: Object
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'change'])
 
-const visible = ref(true)
 const selectedChar = ref(0)
 const isPainting = ref(false)
 const paintValue = ref(true)
@@ -152,16 +144,6 @@ function isPixelOn(row, col) {
   return ((data[row] || 0) >> (15 - col)) & 1
 }
 
-function togglePixel(row, col) {
-  if (!comp.value.charROM) return
-  if (!comp.value.charROM[selectedChar.value]) {
-    comp.value.charROM[selectedChar.value] = new Array(16).fill(0)
-  }
-  const data = comp.value.charROM[selectedChar.value]
-  const mask = 1 << (15 - col)
-  data[row] ^= mask
-}
-
 function startPaint(row, col) {
   isPainting.value = true
   paintValue.value = !isPixelOn(row, col)
@@ -197,8 +179,13 @@ function continuePaint(row, col) {
 }
 
 function stopPaint() {
+  if (isPainting.value) emit('change', comp.value)
   isPainting.value = false
 }
+
+// 在格子外松开鼠标也要结束绘制
+onMounted(() => window.addEventListener('mouseup', stopPaint))
+onBeforeUnmount(() => window.removeEventListener('mouseup', stopPaint))
 
 function loadPreset(ch) {
   if (!comp.value.charROM) {
@@ -237,11 +224,13 @@ function loadPreset(ch) {
   }
 
   comp.value.charROM[selectedChar.value] = data
+  emit('change', comp.value)
 }
 
 function clearChar() {
   if (!comp.value.charROM) return
   comp.value.charROM[selectedChar.value] = new Array(16).fill(0)
+  emit('change', comp.value)
 }
 
 function clearAll() {
@@ -251,90 +240,15 @@ function clearAll() {
   for (let i = 0; i < 16; i++) {
     comp.value.charROM[i] = new Array(16).fill(0)
   }
+  emit('change', comp.value)
 }
 
 function close() {
-  visible.value = false
   emit('close')
 }
 </script>
 
 <style scoped>
-.dotmatrix-editor-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.15s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.dotmatrix-editor-dialog {
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px;
-  width: 90%;
-  max-width: 800px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  animation: slideUp 0.2s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.dialog-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  background: #2a2a2a;
-  border-bottom: 1px solid #3c3c3c;
-}
-
-.dialog-header h3 {
-  margin: 0;
-  color: #e0e0e0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.close-btn:hover {
-  color: #fff;
-  background: #c42b1c;
-}
-
-.dialog-body {
-  padding: 16px 18px;
-  overflow-y: auto;
-  flex: 1;
-}
-
 .editor-layout {
   display: flex;
   gap: 20px;
@@ -497,39 +411,6 @@ function close() {
 .preview-dot.on {
   background: #4ec9b0;
   box-shadow: 0 0 2px #4ec9b0;
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 18px;
-  background: #2a2a2a;
-  border-top: 1px solid #3c3c3c;
-}
-
-.btn {
-  padding: 7px 16px;
-  border-radius: 4px;
-  border: none;
-  cursor: pointer;
-  font-size: 12px;
-  background: #3c3c3c;
-  color: #ccc;
-  transition: all 0.15s;
-}
-
-.btn:hover {
-  background: #4c4c4c;
-}
-
-.btn-warning {
-  background: #e17055;
-  color: #fff;
-}
-
-.btn-warning:hover {
-  background: #d35440;
 }
 
 .btn-danger {

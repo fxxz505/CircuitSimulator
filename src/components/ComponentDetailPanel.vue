@@ -1,15 +1,11 @@
 <template>
-  <div class="component-detail-panel" v-if="selectedComponent" @click.self="$emit('close')" @keydown.esc="$emit('close')">
-    <div class="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title">
-      <div class="dialog-header">
-        <div class="dialog-title-group">
-          <span class="dialog-icon" :style="{ background: componentColor + '30' }">{{ componentIcon }}</span>
-          <h3 id="detail-title">{{ componentInfo.name }}</h3>
-        </div>
-        <button class="close-btn" @click="$emit('close')" title="关闭 (Esc)" aria-label="关闭">✕</button>
-      </div>
-      
-      <div class="dialog-body">
+  <BaseDialog width="680px" @close="$emit('close')">
+    <template #title>
+      <span class="dialog-title-group">
+        <span class="dialog-icon" :style="{ background: componentColor + '30' }" aria-hidden="true">{{ componentIcon }}</span>
+        {{ componentInfo.name }}
+      </span>
+    </template>
         <div class="detail-section">
           <h4>📋 功能说明</h4>
           <p>{{ componentInfo.description }}</p>
@@ -59,17 +55,15 @@
             </div>
           </div>
         </div>
-      </div>
-      
-      <div class="dialog-footer">
-        <button class="btn-close" @click="$emit('close')">关闭 <kbd>Esc</kbd></button>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <button type="button" class="ui-btn btn-close" @click="$emit('close')">关闭 <kbd>Esc</kbd></button>
+    </template>
+  </BaseDialog>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 import { COMPONENT_DETAILS } from '../constants/componentDetails'
 import { COMPONENT_TYPES } from '../constants/componentTypes'
 
@@ -80,7 +74,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close'])
+defineEmits(['close'])
 
 const componentInfo = computed(() => {
   if (!props.selectedComponent) return {}
@@ -119,69 +113,11 @@ const outputPins = computed(() => {
   return componentInfo.value.pins?.filter(p => p.toLowerCase().includes('输出')) || []
 })
 
-function handleEsc(e) {
-  if (e.key === 'Escape') {
-    props.selectedComponent && emit('close')
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', handleEsc)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleEsc)
-})
 </script>
 
 <style scoped>
-.component-detail-panel {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.15s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.detail-dialog {
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px;
-  width: 90%;
-  max-width: 680px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  animation: slideUp 0.2s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.dialog-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  border-bottom: 1px solid #3c3c3c;
-}
-
 .dialog-title-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
 }
@@ -197,36 +133,6 @@ onUnmounted(() => {
   font-weight: bold;
   color: #fff;
   border: 1px solid #3c3c3c;
-}
-
-.dialog-header h3 {
-  margin: 0;
-  color: #e0e0e0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  line-height: 1;
-  transition: all 0.15s;
-}
-
-.close-btn:hover {
-  color: #fff;
-  background: #c42b1c;
-}
-
-.dialog-body {
-  padding: 18px;
-  overflow-y: auto;
-  flex: 1;
 }
 
 .detail-section {
@@ -351,13 +257,6 @@ code {
 
 .pin-output {
   border-left: 3px solid #4ec9b0;
-}
-
-.dialog-footer {
-  padding: 12px 18px;
-  border-top: 1px solid #3c3c3c;
-  display: flex;
-  justify-content: flex-end;
 }
 
 .btn-close {

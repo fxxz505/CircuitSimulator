@@ -9,15 +9,18 @@
 ## 功能特性
 
 ### 电路设计与仿真
-- **实时仿真** — 连续仿真与单步执行，时钟频率 1–60 Hz 可调
-- **交互式布线** — 拖拽连线、直角布线、分支节点、中间节点编辑、连线信号流动动画
-- **探针模式** — 悬停任意连线即时显示信号值（0/1）与电平颜色
-- **错误检测** — 实时检测输入悬空、输出短路、反馈环路、多驱动冲突，连线过程中即时阻止短路
-- **撤销/重做** — 完整的历史栈，支持 Ctrl+Z / Ctrl+Y
-- **自动保存** — 工作区自动保存到浏览器本地，刷新 / 误关页面后自动恢复上次电路
+- **实时仿真** — 事件驱动的信号传播（一次收敛任意深度的组合逻辑），连续仿真与单步执行，时钟频率 1–60 Hz 可调
+- **四值信号** — 0 / 1 / Z（高阻）/ X（多驱动冲突），三态总线与上拉/下拉；Z 显示为灰色虚线、X 显示为红色
+- **振荡检测** — 组合逻辑反馈环无法收敛时停止传播，并在状态栏与"电路诊断"面板提示"检测到振荡"
+- **交互式布线** — 拖拽连线、直角布线、分支节点、中间节点编辑；连线时目标端口高亮并磁吸
+- **探针模式** — 悬停任意连线即时显示信号值（0/1/Z/X）与按时钟拍记录的迷你波形
+- **错误检测** — 检测输入悬空、反馈环路、多驱动冲突等问题
+- **属性面板** — 右键"属性…"或双击元件，按元件定义自动生成表单（实例标签、颜色、有效电平等）
+- **撤销/重做** — 历史栈，支持 Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z
+- **自动保存** — 只在有改动时写入浏览器本地；存档带版本号并自动迁移旧版本；存储空间不足时提示；恢复失败时备份坏档
 - **示例电路库** — 内置半加器、全加器、SR 锁存器、D 触发器二分频、计数器数码管等经典电路，一键加载上手
-- **复制/粘贴** — 跨电路复制元器件与连线
-- **自定义组件** — 将选中电路打包为自定义组件，支持导入/导出复用
+- **复制/粘贴** — Ctrl+C / Ctrl+V 复制元器件与连线
+- **自定义组件** — 将选中电路打包为自定义组件；导出电路文件时自动嵌入所用的自定义组件定义，导入时按 uuid 去重
 
 ### 分析工具
 - **真值表分析** — 自动生成组合逻辑电路的真值表与简化逻辑表达式
@@ -25,16 +28,16 @@
 - **元器件说明书** — 内置帮助系统，覆盖所有元器件的引脚、真值表、公式与使用示例，支持关键词搜索
 
 ### CPU 与编程
-- **8 位 CPU 调试器** — 内置 CPU 面板，支持断点、单步、寄存器查看、I/O 输出监视
+- **8 位 CPU 调试器** — 内置 CPU 面板，支持断点、单步、跳过调用、运行到地址、寄存器与标志查看
 - **指令执行器** — 独立的指令执行调试面板
-- **汇编编辑器** — 汇编代码编辑、ROM 烧录、指令模板
-- **存储器编辑器** — RAM / ROM / SRAM 可视化编辑
+- **汇编编辑器** — 支持标签、`.org/.db/.dw/.equ`，出错时标出行号；ROM 烧录、指令模板
+- **存储器编辑器** — RAM / ROM（含 ROM32K / SRAM32K 分页浏览）可视化编辑，支持导入/导出 .bin / Intel HEX
 - **点阵编辑器** — 16×16 点阵图案编辑
 
 ### 视觉与交互
 - **暗色主题** — 全局统一的深色 UI
 - **元器件悬停反馈** — 蓝色高亮边框 + 可配置组件齿轮提示
-- **选中辉光** — 选中元器件带阴影发光
+- **选中辉光** — 选中元器件以半透明描边发光（不使用 shadowBlur，远景缩放时自动关闭辉光与动画）
 - **拖拽对齐参考线** — 拖动时与其它元器件左/右/上/下/中心对齐显示橙色虚线
 - **端口标签** — 悬停端口显示引脚名，多引脚侧显示编号
 - **分支节点悬停** — 连线节点悬停高亮，便于编辑
@@ -47,6 +50,7 @@
 |------|--------|
 | **逻辑门** | AND / AND3 / AND4 / OR / OR3 / OR4 / NOT / BUFFER / NAND / NAND4 / NOR / NOR4 / XOR / XNOR / SCHMITT |
 | **输入输出** | SWITCH / BUTTON / DIPSW4 / CONST0 / CONST1 / LED / SEGDISPLAY1 / SEGDISPLAY8 / SEG7CC / SEG7CA / DOTMATRIX16 / LCD1602 / HEXDISPLAY / ASCII_DISPLAY / LED_BAR8 / SCOPE / KEYPAD_4x4 |
+| **游戏显示屏** | PIXEL_DISPLAY_10X20（10×20 可写帧缓冲；A0-A7 / DATA / WE / CLK / CLR） |
 | **电源** | GND / VCC / PULLUP / PULLDOWN |
 | **触发器** | DFF / DLATCH / JKFF / TFF / SRFF |
 | **译码编码** | DEC38 / DEC24 / ENC42 / BCD7SEG / DEC4_16 / ENC8_3 |
@@ -62,71 +66,60 @@
 
 ## 技术栈
 
-- **Vue 3** + Composition API（`ref` / `computed` / `watch` / 组合式函数）
-- **Vite 5** 构建工具，支持 HMR 热更新
-- **Canvas 2D** 电路渲染（60fps 渲染循环、变换矩阵支持旋转/翻转）
+- **Vue 3** + Composition API（组合式函数 `useCircuit` / `useSimulation` / `usePersistence` / `useDialogs` / `useCommands`，`provide/inject` 共享电路与仿真对象）
+- **Vite 5** 构建，低频对话框按需加载（`defineAsyncComponent`）
+- **Canvas 2D** 渲染：按需重绘（空闲时不占用 rAF，动画限 30fps）、均匀网格空间索引、视口裁剪、Path2D 缓存、随 devicePixelRatio 动态调整；元件图形与命中测试共用同一套旋转/翻转矩阵
+- **Vitest** 单元测试（node 环境），**ESLint 9** + `eslint-plugin-vue`
+- **GitHub Actions**：PR / push 运行 lint、测试（含覆盖率）与构建；`main` 分支自动部署 GitHub Pages
 - 纯前端实现，零后端依赖
 
 ## 快速开始
 
 ```bash
-# 安装依赖
-npm install
+npm ci                # 安装依赖（按 package-lock.json）
+npm run dev           # 启动开发服务器（默认 http://localhost:3000）
+npm run build         # 构建生产版本到 dist/
+npm run preview       # 预览构建结果
 
-# 启动开发服务器（默认 http://localhost:3000）
-npm run dev
-
-# 构建生产版本
-npm run build
-
-# 预览构建结果
-npm run preview
-
-# 运行仿真引擎回归测试
-npm test
+npm test              # 运行全部单元测试（vitest run）
+npm run test:watch    # 监听模式
+npm run coverage      # 测试 + 覆盖率报告
+npm run lint          # ESLint 检查（src 与 tests，要求 0 error）
+npm run lint:fix      # 自动修复可修复的问题
 ```
 
 ## 项目结构
 
 ```
 src/
+├── App.vue                      # 应用外壳：工具栏、画布、对话框/面板的组合与事件绑定
 ├── components/                  # Vue 组件
-│   ├── Canvas.vue               # 画布（电路渲染与交互核心）
-│   ├── Toolbar.vue              # 顶部工具栏
-│   ├── ComponentLibrary.vue     # 左侧元器件库（含搜索/拼音别名）
-│   ├── ComponentDetailPanel.vue # 元器件详情面板
-│   ├── HelpModal.vue            # 帮助/说明书（含搜索高亮）
-│   ├── PackageModal.vue         # 自定义组件打包
-│   ├── CPUDbgPanel.vue          # CPU 调试器面板
-│   ├── ExecDbgPanel.vue         # 指令执行器调试面板
-│   ├── InstructionEditor.vue    # 汇编指令编辑器
-│   ├── MemoryEditor.vue         # 存储器编辑器
-│   ├── DotMatrixEditor.vue      # 点阵编辑器
-│   ├── StateViewer.vue          # 时序状态查看器
-│   ├── ClockSettingsDialog.vue  # 时钟参数设置
-│   ├── IoConfigDialog.vue       # I/O 配置对话框
-│   ├── ErrorPanel.vue           # 错误检测面板
-│   └── CommandConsole.vue       # 命令控制台
-├── composables/                 # 组合式函数
-│   ├── useCircuit.js            # 电路数据管理（元器件/连线/选择/历史）
-│   ├── useSimulation.js         # 仿真引擎（信号传播/时钟驱动）
-│   ├── useTruthTable.js         # 真值表自动生成
-│   ├── useErrorDetection.js     # 错误检测（悬空/短路/环路）
-│   ├── useExpressionToCircuit.js# 表达式转电路
-│   ├── useCPU.js                # CPU 执行引擎
-│   ├── useAssembler.js          # 汇编器
-│   ├── useCustomComponents.js   # 自定义组件管理
-│   └── useScreenManager.js      # 屏幕管理
-├── constants/                   # 常量定义
-│   ├── componentTypes.js        # 元器件类型与分类定义
-│   ├── componentDetails.js      # 元器件详情（真值表/公式/示例）
-│   ├── assemblyInstructions.js  # 汇编指令集定义
-│   └── asmTemplates.js          # 汇编代码模板
-├── utils/
-│   └── textUtils.js             # 文本工具
-├── App.vue                      # 根组件
-├── main.js                      # 入口文件
-└── style.css                    # 全局样式
+│   ├── Canvas.vue               # 画布外壳（模板、生命周期、事件绑定），逻辑见 src/canvas/
+│   ├── BaseDialog.vue           # 对话框公共外壳（遮罩、标题栏、Esc、焦点管理、role=dialog）
+│   ├── PropertyPanel.vue        # 实例属性面板（按元件定义的 props 自动生成表单）
+│   ├── MemoryEditor.vue         # 存储器编辑器（分页、.bin/.hex 导入导出）
+│   ├── InstructionEditor.vue    # 汇编编辑器
+│   ├── CPUDbgPanel.vue / ExecDbgPanel.vue  # CPU / 指令执行器调试面板
+│   ├── Toolbar.vue / ComponentLibrary.vue / HelpModal.vue / ErrorPanel.vue / CommandConsole.vue …
+├── canvas/                      # 画布模块（纯函数为主，可在 node 下测试）
+│   ├── useViewport.js           # 平移/缩放、坐标换算、dpr
+│   ├── useRenderLoop.js         # 按需渲染循环（invalidate / rAF）
+│   ├── geometry/                # portLayout（端口布局）、transform（旋转/翻转矩阵）、wirePath
+│   ├── scene/                   # sceneIndex（每次失效重建一次的索引）、spatialGrid、hitTest
+│   ├── interaction/             # toolState（交互状态机）、pointer、keyboard、clipboard、contextMenu
+│   └── render/                  # renderer、gridLayer、wireRenderer、overlays、components/（按类型注册的绘制函数）
+├── composables/
+│   ├── useCircuit.js            # 电路数据（元器件/连线/选择）
+│   ├── useSimulation.js         # 仿真引擎（事件驱动、四值信号、振荡检测、每拍阶段）
+│   ├── usePersistence.js        # 撤销历史（JSON 字符串快照）、自动保存、存档加载
+│   ├── useDialogs.js            # 对话框/面板状态
+│   ├── useCommands.js           # 命令控制台
+│   ├── useTruthTable.js / useErrorDetection.js / useExpressionToCircuit.js / useCustomComponents.js
+├── sim/                         # CPU：isa.js（唯一 ISA 表）、cpu.js、assembler.js、peripherals.js
+├── constants/                   # componentTypes（元件定义）、componentDetails（说明书）、汇编模板等
+└── utils/                       # snapshot（快照序列化/稀疏内存）、circuitFormat（版本与迁移）、
+                                 # validateCircuit、memoryFile、download、highlight …
+tests/                           # vitest 单元测试
 ```
 
 ## 快捷键
@@ -136,7 +129,7 @@ src/
 | `Ctrl+C` | 复制选中组件 |
 | `Ctrl+V` | 粘贴组件 |
 | `Ctrl+Z` | 撤销 |
-| `Ctrl+Y` | 重做 |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | 重做 |
 | `Delete` | 删除选中 |
 | `Space` | 开始/暂停仿真 |
 | `R` | 旋转组件 |
@@ -146,20 +139,22 @@ src/
 | `P` | 探针模式 |
 | `Escape` | 取消当前操作 |
 | 鼠标滚轮 | 缩放画布 |
-| 中键/右键拖动 | 平移画布 |
-| 双击元器件 | 打开配置（时钟/CPU/存储器等） |
-| 右键元器件 | 上下文菜单（旋转/翻转/复制/删除） |
+| 中键拖动 | 平移画布 |
+| 双击元器件 | 打开配置（时钟/CPU/存储器等）；其余带属性的元件打开属性面板 |
+| 右键元器件 | 上下文菜单（属性/旋转/翻转/复制/详情/删除） |
+
+> 有对话框打开、或焦点在输入框/下拉框中时，画布快捷键不生效。
 
 ## 核心能力
 
 ### 仿真引擎
-基于拓扑排序的信号传播算法，从输入源出发按依赖顺序计算每个元器件的输出，循环迭代直至电路稳定。支持边沿触发（DFF/JKFF/TFF/SRFF）与电平触发（DLATCH）两类时序元件，时钟驱动可配置频率、占空比与相位。
+拓扑变化时构建一次网表索引，仿真时用脏元件队列做事件驱动传播，只重新计算输入发生变化的元件；超过事件上限判定为振荡并上报。每个时钟拍按"组合逻辑收敛 → 边沿采样/计数/波形采样（每拍一次）→ 再收敛"三个阶段执行。信号为 0/1/Z/X 四值，支持三态输出与弱驱动（上拉/下拉）。
 
 ### 布线系统
-支持直角布线与任意中间节点，连线根据信号类型自动着色（时钟线/控制线/总线/数据线），高电平流动动画直观展示信号流向。分支节点（TJUNCTION）允许同一输出驱动多个输入，连线过程中实时检测短路冲突。
+支持直角布线与任意中间节点，连线根据信号类型自动着色（时钟线 / 接到时钟引脚的控制线 / 数据线，时钟引脚取自元件定义的 `clockPins`），高电平流动动画直观展示信号流向。可从任意连线折点引出分支；同一输入允许接多根线（总线），冲突时显示为 X。
 
 ### CPU 与编程
-内置 8 位 CPU 支持完整指令集（算术/逻辑/跳转/访存/I/O），可编写汇编代码并通过汇编器烧录到 ROM。调试器支持断点设置、单步执行、寄存器与内存监视，可用于教学演示从逻辑门到处理器的完整构建过程。
+内置 8 位教学 CPU（ISA 以 `src/sim/isa.js` 单一表为准），可编写汇编代码并通过汇编器烧录到 ROM。调试器支持断点设置、单步执行、寄存器与内存监视，可用于教学演示从逻辑门到处理器的完整构建过程。
 
 ### 元器件扩展
 通过自定义组件功能，可将任意子电路封装为可复用的黑盒元件，自动生成引脚并出现在元器件库的"自定义"分类中，支持导出为 JSON 与他人分享。
@@ -215,65 +210,14 @@ R ──→ NOR ──→ Q̄
 
 ## CPU 指令集
 
-内置 8 位 CPU 支持 32 条指令，16 位指令编码。
+指令集定义、编码、反汇编与文档都由 `src/sim/isa.js` 生成，完整列表见应用内"汇编程序编辑器"左侧的指令参考。要点：
 
-### 基础指令（opcode 0x0–0xF）
-
-| 指令 | 格式 | 说明 |
-|------|------|------|
-| `LOAD` | `LOAD Ra, [addr]` | 从内存加载到寄存器 |
-| `STORE` | `STORE Ra, [addr]` | 寄存器值存入内存 |
-| `ADD` | `ADD Ra, Rb` | Ra = Ra + Rb |
-| `SUB` | `SUB Ra, Rb` | Ra = Ra - Rb |
-| `AND` | `AND Ra, Rb` | Ra = Ra AND Rb |
-| `OR` | `OR Ra, Rb` | Ra = Ra OR Rb |
-| `NOT` | `NOT Ra` | Ra = NOT Ra |
-| `JMP` | `JMP addr` | 无条件跳转 |
-| `JZ` | `JZ Ra, addr` | Ra=0 时跳转 |
-| `JNZ` | `JNZ Ra, addr` | Ra≠0 时跳转 |
-| `MOV` | `MOV Ra, Rb` | Ra = Rb |
-| `LDI` | `LDI Ra, imm` | 加载 4 位立即数 |
-| `SHL` | `SHL Ra` | 左移 |
-| `SHR` | `SHR Ra` | 右移 |
-| `CMP` | `CMP Ra, Rb` | 比较（影响标志位） |
-| `HALT` | `HALT` | 停机 |
-
-### 扩展指令（opcode 0x10–0x1F）
-
-| 指令 | 格式 | 说明 |
-|------|------|------|
-| `CALL` | `CALL addr` | 函数调用 |
-| `RET` | `RET` | 函数返回 |
-| `PUSH` | `PUSH Ra` | 压栈 |
-| `POP` | `POP Ra` | 出栈 |
-| `INC` | `INC Ra` | 自增 |
-| `DEC` | `DEC Ra` | 自减 |
-| `ADDI` | `ADDI Ra, imm` | 加立即数 |
-| `SUBI` | `SUBI Ra, imm` | 减立即数 |
-| `JC` | `JC addr` | 进位跳转 |
-| `JNC` | `JNC addr` | 无进位跳转 |
-| `LDI8` | `LDI8 Ra, imm8` | 加载 8 位立即数 |
-| `CMPI` | `CMPI Ra, imm8` | 与立即数比较 |
-| `EI` | `EI` | 开中断 |
-| `DI` | `DI` | 关中断 |
-| `INT` | `INT imm` | 软中断 |
-| `IRET` | `IRET` | 中断返回 |
-
-### 汇编示例：1 到 10 求和
-
-```asm
-LDI R0, 0       ; 累加器清零
-LDI R1, 1       ; 计数器 = 1
-LDI R2, 10      ; 上限 = 10
-
-loop:
-ADD R0, R1      ; 累加
-INC R1          ; 计数器 +1
-CMP R1, R2      ; 比较
-JNZ loop        ; 未到 10 继续
-STORE R0, [0x10]; 结果存入内存
-HALT            ; 停机
-```
+- 16 位指令字；8 个 8 位寄存器 R0–R7，R7 兼作栈指针 SP（复位 0xFF，向下增长）
+- 标志 Z（零）、C（进位；减法/比较时 C = 无借位）、N（负）、V（有符号溢出）
+- 程序 ROM 256 字；数据 RAM 256 字节（栈也在其中）；256 个独立 I/O 端口（IN / OUT）
+- 寄存器/立即数运算、LD/ST 直接与间接寻址、条件跳转 Jcc、CALL/RET/PUSH/POP
+- 中断：EI 后 IRQ 有效时在指令边界压栈 PC、FLAGS 并跳转到 0x02；IRET 返回
+- 伪指令 `.org` `.db` `.dw` `.equ`；注释 `;` 或 `//`；标签解析出错时报告行号
 
 ## 快速上手
 
@@ -284,25 +228,12 @@ HALT            ; 停机
 5. **仿真** — 点击工具栏 ▶ 开始仿真，观察 LED/数码管等输出
 6. **保存** — 点击 💾 导出电路 JSON 文件，📂 可导入已保存的电路
 
-## 部署到 GitHub Pages
+## 持续集成与部署
 
-项目已配置 GitHub Actions 自动部署，推送 `main` 分支即自动构建发布。
+- `.github/workflows/ci.yml`：每个 Pull Request 与 push 执行 `npm ci` → `npm run lint` → `npm run coverage` → `npm run build`
+- `.github/workflows/deploy.yml`：仅 `main` 分支构建并发布到 GitHub Pages（仓库 **Settings → Pages → Source** 选择 **GitHub Actions**）
 
-### 自动部署（已配置）
-
-1. 推送代码到 `main` 分支
-2. GitHub Actions 自动触发构建（见 `.github/workflows/deploy.yml`）
-3. 进入仓库 **Settings → Pages → Source**，选择 **GitHub Actions**
-4. 等待 Action 完成后访问 `https://<用户名>.github.io/<仓库名>/`
-
-### 手动部署（备用）
-
-```bash
-npm run build                          # 构建到 dist/
-npx gh-pages -d dist                    # 推送 dist/ 到 gh-pages 分支
-```
-
-> **注意**：`vite.config.js` 中 `base` 需设置为 `'/<仓库名>/'`，否则资源路径会 404。
+> `vite.config.js` 中 `base` 需与仓库名一致（如 `'/CircuitSimulator/'`），否则资源路径会 404。
 
 ## 开发指南
 
@@ -346,14 +277,12 @@ MYGATE: {
 
 ### 添加新汇编指令
 
-1. 在 [src/constants/assemblyInstructions.js](file:///d:/DLOW/DM/THIRD/src/constants/assemblyInstructions.js) 中添加指令定义（操作码、格式、描述）
-2. 在 [src/composables/useCPU.js](file:///d:/DLOW/DM/THIRD/src/composables/useCPU.js) 的 `executeInstruction` 中添加 `case` 分支
-3. 在 [src/composables/useAssembler.js](file:///d:/DLOW/DM/THIRD/src/composables/useAssembler.js) 中添加汇编语法解析
+在 `src/sim/isa.js` 的指令表中添加条目（编码、操作数格式、说明），汇编器、反汇编、执行器与指令参考文档都从这张表生成；然后在 `src/sim/cpu.js` 中实现执行语义，并在 `tests/cpu.test.js` 中补充用例。
 
 ## 常见问题
 
 **Q: 元器件无法连线？**
-确保从输出端口（右侧）拖到输入端口（左侧）。连线过程中会实时检测短路，多驱动冲突时会阻止连接。
+从输出端口（圆形）出发，点击输入端口（方形）完成；目标端口高亮为绿色表示可以连接，红色表示不允许（输出→输出、连回自身或重复连线）。
 
 **Q: 时序电路不工作？**
 检查 CLOCK 是否已连接到时序元件的 CLK 引脚，且仿真已启动（▶ 按钮）。CLOCK 频率可在双击后配置。
@@ -364,7 +293,7 @@ MYGATE: {
 3. 在 CPU 调试器中检查 PC 是否在前进
 
 **Q: 导入电路失败？**
-确保 JSON 文件格式正确，且元器件类型在当前版本中存在。旧版本保存的电路可能因元器件重命名而无法导入。
+导入时会校验文件并自动迁移旧版本存档（引脚调整的元件会重映射连线；已删除引脚上的连线会被移除并提示）。未知类型的元器件和无效连线会被过滤并给出提示。
 
 **Q: 部署后页面空白？**
 检查 `vite.config.js` 的 `base` 路径是否与仓库名匹配。例如仓库名为 `CircuitSimulator`，则 `base: '/CircuitSimulator/'`。
