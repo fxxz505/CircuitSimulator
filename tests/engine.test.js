@@ -92,7 +92,7 @@ describe('事件驱动收敛', () => {
 })
 
 describe('四值信号：三态总线、上拉、冲突', () => {
-  function busBench() {
+  function busBench(withPullup = true) {
     const { circuit, sim } = newBench()
     const sw = [0, 1, 2, 3].map(k => circuit.addComponent('SWITCH', 0, k * 80)) // D1 EN1 D2 EN2
     const t1 = circuit.addComponent('TRISTATE', 200, 0)
@@ -103,10 +103,19 @@ describe('四值信号：三态总线、上拉、冲突', () => {
     circuit.addWire(sw[2], 0, t2, 0); circuit.addWire(sw[3], 0, t2, 1)
     circuit.addWire(t1, 0, led, 0)
     circuit.addWire(t2, 0, led, 0)
-    circuit.addWire(pu, 0, led, 0)
+    if (withPullup) circuit.addWire(pu, 0, led, 0)
     const set = (d1, e1, d2, e2) => { [d1, e1, d2, e2].forEach((v, k) => { sw[k].state = v }); sim.simulate() }
     return { circuit, sim, led, t1, set }
   }
+
+  it('真值表保留高阻与冲突，不把它们当作低电平生成表达式', () => {
+    const { circuit } = busBench(false)
+    const { table, expression } = analyzeTruthTable(circuit.components.value, circuit.wires.value)
+    expect(table.rows[0].outputs).toEqual(['Z'])
+    expect(table.rows[7].outputs).toEqual(['X'])
+    expect(table.rows[15].outputs).toEqual([1])
+    expect(expression).toContain('无法生成二值表达式')
+  })
 
   it('全部三态为 Z 时取上拉值', () => {
     const b = busBench()
@@ -388,6 +397,22 @@ describe('错误检测', () => {
 })
 
 describe('示例电路在新引脚下仍正确', () => {
+  it('CPU 示例在第四步才写入端口，复位后可重复执行', () => {
+    const { circuit, sim } = newBench()
+    EXAMPLE_CIRCUITS.find(e => e.id === 'cpu-add').build(circuit)
+    const cpu = circuit.components.value.find(c => c.type === 'CPU')
+    const lights = () => circuit.components.value.filter(c => c.type === 'LED').map(c => c.inputs[0].value)
+    for (let round = 0; round < 2; round++) {
+      sim.resetSimulation()
+      for (let i = 0; i < 3; i++) sim.stepSimulation()
+      expect(cpu.state.regs[0]).toBe(5)
+      expect(lights()).toEqual([0, 0, 0])
+      sim.stepSimulation()
+      expect(lights()).toEqual([1, 0, 1])
+      sim.stepSimulation()
+      expect(cpu.state.halted).toBe(true)
+    }
+  })
   const build = (id) => {
     const { circuit, sim } = newBench()
     EXAMPLE_CIRCUITS.find(e => e.id === id).build(circuit)

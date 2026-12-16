@@ -3,6 +3,8 @@
 // 保证元件初始化逻辑（端口、状态）与手动放置完全一致。
 // 端口约定参见 componentTypes.js 中各元件的 portLabels。
 
+import { assembleOrThrow } from '../sim/assembler.js'
+
 export const EXAMPLE_CIRCUITS = [
   {
     id: 'half-adder',
@@ -120,6 +122,28 @@ export const EXAMPLE_CIRCUITS = [
       circuit.addWire(cnt, 1, seg, 1)
       circuit.addWire(cnt, 2, seg, 2)
       circuit.addWire(cnt, 3, seg, 3)
+    }
+  },
+  {
+    id: 'cpu-add',
+    name: 'CPU 加法与端口输出',
+    icon: '🖥️',
+    difficulty: '进阶',
+    description: '单步三次后 R0 = 5，第四步将结果写到端口 0x90，Q0、Q2 点亮。第五步停机。复位后可重复实验。',
+    build(circuit) {
+      const rom = circuit.addComponent('ROM256', 60, 100)
+      rom.assemblySource = 'LDI R0, 2\nLDI R1, 3\nADD R0, R1\nOUT R0, 0x90\nHALT'
+      assembleOrThrow(rom.assemblySource).words.forEach((word, i) => { rom.state[i] = word })
+      const cpu = circuit.addComponent('CPU', 300, 100)
+      cpu.props.romId = rom.id
+      const gpio = circuit.addComponent('IO_PORT', 540, 100)
+      gpio.props.cpuId = cpu.id
+      circuit.addComponent('TEXT', 60, 30, '2 + 3 = 5  ·  ROM → CPU → GPIO 0x90  ·  从上到下为低三位')
+      for (let bit = 0; bit < 3; bit++) {
+        const led = circuit.addComponent('LED', 780, 100 + bit * 90)
+        led.label = `Q${bit}`
+        circuit.addWire(gpio, bit, led, 0)
+      }
     }
   }
 ]

@@ -22,7 +22,7 @@
       @package-component="dialogs.open('package')"
       @toggle-cpu-debug="toggleCpuDebugger"
       @update:clock-speed="simulation.setClockSpeed($event)"
-      @show-truth-table="dialogs.open('truthTable')"
+      @show-truth-table="truthTableAnalyzer.truthTable.value = null; truthTableAnalyzer.logicExpression.value = ''; dialogs.open('truthTable')"
       @show-expression-to-circuit="dialogs.open('expression')"
       @show-error-detection="dialogs.togglePanel('errorPanel', true)"
       @toggle-command-console="dialogs.togglePanel('commandConsole')"

@@ -1,10 +1,16 @@
 <template>
   <BaseDialog title="真值表与逻辑表达式" width="800px" @close="emit('close')">
-    <button type="button" class="ui-btn ui-btn-primary analyze-btn" @click="analyzer.analyzeCircuit()">分析电路</button>
+    <button type="button" class="ui-btn ui-btn-primary analyze-btn" @click="analyze">分析电路</button>
+    <p v-if="attempted && !table" role="status">请至少添加一个开关、按钮或拨码输入，以及一个 LED 等输出元件。</p>
 
     <section v-if="table" class="tt-section">
-      <h4>真值表</h4>
-      <div v-if="table.isSequential || table.isTooLarge" class="tt-message">
+      <h4>真值表
+        <template v-if="table.rows.length">
+          · {{ table.rows.length }} 行
+          <button type="button" class="ui-btn" @click="exportCsv">导出 CSV</button>
+        </template>
+      </h4>
+      <div v-if="table.message" class="tt-message" role="status">
         <p>{{ table.message }}</p>
       </div>
       <table v-else class="truth-table">
@@ -31,8 +37,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import BaseDialog from './BaseDialog.vue'
+import { downloadBlob } from '../utils/download'
+import { truthTableCsv } from '../utils/truthTableCsv'
 
 const props = defineProps({
   /** useTruthTable(circuit) 的返回值 */
@@ -42,6 +50,16 @@ const emit = defineEmits(['close'])
 
 const table = computed(() => props.analyzer.truthTable.value)
 const expression = computed(() => props.analyzer.logicExpression.value)
+const attempted = ref(false)
+
+function analyze() {
+  attempted.value = true
+  props.analyzer.analyzeCircuit()
+}
+
+function exportCsv() {
+  downloadBlob(truthTableCsv(table.value), '真值表.csv', 'text/csv;charset=utf-8')
+}
 </script>
 
 <style scoped>
@@ -54,6 +72,9 @@ const expression = computed(() => props.analyzer.logicExpression.value)
 }
 
 .tt-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 0 0 12px;
   color: #4a9eff;
   font-size: 12px;

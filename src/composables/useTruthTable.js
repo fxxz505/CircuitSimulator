@@ -101,10 +101,18 @@ export function analyzeTruthTable(components, wires) {
       }
     })
     const engine = createEngine(() => ({ components: copy.components, wires: copy.wires }))
-    engine.run({ full: true })
+    const { oscillation } = engine.run({ full: true })
+    if (oscillation) {
+      return {
+        table: { inputs: [], outputs: [], rows: [], message: `输入 ${inputValues.join('')} 时电路未收敛，请检查反馈回路。` },
+        expression: ''
+      }
+    }
     const outputValues = outs.map(o => {
       const c = byId.get(o.id)
-      return c && c.inputs[o.port] && c.inputs[o.port].value === 1 ? 1 : 0
+      const pin = c.inputs[o.port]
+      if (pin.signal === 'Z' || pin.signal === 'X') return pin.signal
+      return pin.value === 1 ? 1 : 0
     })
     rows.push({ inputs: inputValues, outputs: outputValues })
   }
@@ -119,6 +127,9 @@ export function analyzeTruthTable(components, wires) {
 
 function buildExpressions(inNames, outNames, rows) {
   return outNames.map((outName, outIdx) => {
+    if (rows.some(row => typeof row.outputs[outIdx] !== 'number')) {
+      return `${outName}：含高阻 Z 或冲突 X，无法生成二值表达式`
+    }
     const highRows = rows.filter(r => r.outputs[outIdx] === 1)
     if (highRows.length === 0) return `${outName} = 0`
     if (highRows.length === rows.length) return `${outName} = 1`

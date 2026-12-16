@@ -23,7 +23,7 @@
 - **自定义组件** — 将选中电路打包为自定义组件；导出电路文件时自动嵌入所用的自定义组件定义，导入时按 uuid 去重
 
 ### 分析工具
-- **真值表分析** — 自动生成组合逻辑电路的真值表与简化逻辑表达式
+- **真值表分析** — 枚举最多 8 个输入位，支持 CSV 导出。高阻 Z 和冲突 X 保留在表中，仅对二值输出生成积之和表达式。
 - **表达式转电路** — 输入布尔表达式（如 `A·B + C`）自动生成对应电路
 - **元器件说明书** — 内置帮助系统，覆盖所有元器件的引脚、真值表、公式与使用示例，支持关键词搜索
 
@@ -67,7 +67,7 @@
 ## 技术栈
 
 - **Vue 3** + Composition API（组合式函数 `useCircuit` / `useSimulation` / `usePersistence` / `useDialogs` / `useCommands`，`provide/inject` 共享电路与仿真对象）
-- **Vite 5** 构建，低频对话框按需加载（`defineAsyncComponent`）
+- **Vite 6** 构建，低频对话框按需加载（`defineAsyncComponent`）
 - **Canvas 2D** 渲染：按需重绘（空闲时不占用 rAF，动画限 30fps）、均匀网格空间索引、视口裁剪、Path2D 缓存、随 devicePixelRatio 动态调整；元件图形与命中测试共用同一套旋转/翻转矩阵
 - **Vitest** 单元测试（node 环境），**ESLint 9** + `eslint-plugin-vue`
 - **GitHub Actions**：PR / push 运行 lint、测试（含覆盖率）与构建；`main` 分支自动部署 GitHub Pages
@@ -289,7 +289,7 @@ MYGATE: {
 
 **Q: CPU 程序不执行？**
 1. 确认汇编代码已通过汇编器烧录到 ROM
-2. 确认 ROM 已连接到 CPU 的指令总线
+2. 核对 CPU 绑定的 ROM256（未指定时默认使用第一个 ROM256）。内部总线取指无需手动接线。可先加载“CPU 加法与端口输出”示例，按 S 单步五次，观察 Q0 和 Q2 点亮。
 3. 在 CPU 调试器中检查 PC 是否在前进
 
 **Q: 导入电路失败？**
