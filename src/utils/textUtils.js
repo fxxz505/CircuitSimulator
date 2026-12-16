@@ -1,36 +1,42 @@
-// 共享工具函数
+import { uiFont } from '../canvas/theme.js'
 
-/**
- * 计算文本组件的高度（基于字符数自动换行）
- * @param {string} text - 文本内容
- * @param {number} maxCharsPerLine - 每行最大字符数，默认 30
- * @returns {number} 计算得到的高度（像素）
- */
-export function calculateTextHeight(text, maxCharsPerLine = 30) {
-  const lineHeight = 24
-  const padding = 20
+const padding = 10
+const lineHeight = 24
+let context
+const cache = new Map()
 
-  if (!text) {
-    return padding + lineHeight
+// Both the bounding box and the renderer use world pixels, independent of zoom.
+export function layoutText(text = '', width = 400) {
+  const key = `${width}:${text}`
+  if (cache.has(key)) return cache.get(key)
+  if (!context && typeof document !== 'undefined') {
+    context = document.createElement('canvas').getContext('2d')
+    if (context) context.font = uiFont(15)
   }
-
-  let lines = 1
-  let currentLineLength = 0
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]
-    if (char === '\n') {
-      lines++
-      currentLineLength = 0
-    } else if (currentLineLength >= maxCharsPerLine) {
-      lines++
-      currentLineLength = 1
-    } else {
-      currentLineLength++
+  const lines = []
+  for (const paragraph of (text || '').replace(/\r\n?/g, '\n').split('\n')) {
+    let line = ''
+    let used = 0
+    for (const ch of paragraph) {
+      const advance = context ? context.measureText(ch).width : 15
+      if (line && used + advance > width - 2 * padding) {
+        lines.push(line)
+        line = ''
+        used = 0
+      }
+      line += ch
+      used += advance
     }
+    lines.push(line)
   }
+  const result = { lines, padding, lineHeight, height: 2 * padding + lines.length * lineHeight }
+  if (cache.size >= 128) cache.clear()
+  cache.set(key, result)
+  return result
+}
 
-  return padding + lines * lineHeight
+export function calculateTextHeight(text, width) {
+  return layoutText(text, width).height
 }
 
 /**

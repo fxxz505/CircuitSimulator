@@ -585,8 +585,7 @@ function saveTextEdit() {
   if (!editingText.value) return
   const comp = editingText.value.component
   comp.text = editingText.value.text
-  // 与绘制一致：每行 30 字符换行
-  comp.height = calculateTextHeight(comp.text)
+  comp.height = calculateTextHeight(comp.text, comp.width)
   editingText.value = null
   saveHistory()
   invalidate(true)
@@ -672,7 +671,23 @@ onUnmounted(() => {
   fx.clear()
 })
 
+function fitExample() {
+  const parts = props.circuit.components.value
+  const canvas = canvasRef.value
+  if (!parts.length || !canvas) return
+  const left = Math.min(...parts.map(c => c.x)) - 40
+  const top = Math.min(...parts.map(c => c.y)) - 40
+  const width = Math.max(...parts.map(c => c.x + c.width)) + 40 - left
+  const height = Math.max(...parts.map(c => c.y + c.height)) + 60 - top
+  const zoom = Math.min(1.4, canvas.clientWidth / width, canvas.clientHeight / height)
+  if (zoom > 0) Object.assign(props.circuit.viewport, {
+    zoom, x: (canvas.clientWidth - width * zoom) / 2 - left * zoom,
+    y: (canvas.clientHeight - height * zoom) / 2 - top * zoom
+  })
+}
+
 defineExpose({
+  fitExample,
   /** 外部修改了元件属性（如属性面板）后可调用以重绘 */
   invalidate: () => invalidate(true)
 })

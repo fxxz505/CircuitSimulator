@@ -412,9 +412,11 @@ function loadExample(example) {
       !confirm(`加载示例「${example.name}」将替换当前电路，继续？`)) {
     return
   }
+  simulation.stopSimulation()
   circuit.reset()
   try {
     example.build(circuit)
+    canvasRef.value?.fitExample()
   } catch (e) {
     alert('示例加载失败：' + e.message)
     circuit.reset()

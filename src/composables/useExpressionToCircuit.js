@@ -76,10 +76,6 @@ export function generateCircuitFromExpression(expression, circuit) {
   circuit.addWire(out.comp, out.port, led, 0)
 
   const yPos = -200 + Math.max(sortedVars.length, parsed.terms.length) * 100 + 40
-  const textComp = circuit.addComponent('TEXT', -200, yPos, `逻辑表达式: F = ${expression}`)
-  if (textComp) {
-    textComp.width = 400
-    textComp.height = 60
-  }
+  circuit.addComponent('TEXT', -200, yPos, `逻辑表达式: F = ${expression}`)
   return led
 }

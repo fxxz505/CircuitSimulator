@@ -1,3 +1,4 @@
+import { layoutText } from '../../../utils/textUtils.js'
 // 基础元件绘制：输入源、LED、时钟、常量、文本、电源、按钮、拨码开关、分支节点
 // 所有函数在元件局部坐标系中绘制（原点为元件左上角，已应用旋转/翻转），b = { w, h, def }
 
@@ -109,24 +110,8 @@ export function drawConst1(ctx, comp, b, rc) {
 export function drawText(ctx, comp, b, rc) {
   ctx.fillStyle = '#ffffff'
   rc.t.font(uiFont(15))
-  const text = comp.text || b.def.text || ''
-  const maxCharsPerLine = 30
-  const lineHeight = 24
-  let y = 10
-  let line = ''
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (ch === '\n' || line.length >= maxCharsPerLine) {
-      if (line.length > 0) {
-        rc.t.text(line, 10, y, 'left', 'top')
-        y += lineHeight
-      }
-      line = ch === '\n' ? '' : ch
-    } else {
-      line += ch
-    }
-  }
-  if (line.length > 0) rc.t.text(line, 10, y, 'left', 'top')
+  const { lines, padding, lineHeight } = layoutText(comp.text ?? b.def.text, b.w)
+  lines.forEach((line, i) => rc.t.text(line, padding, padding + i * lineHeight, 'left', 'top'))
 }
 
 export function drawPowerSource(ctx, comp, b, rc) {

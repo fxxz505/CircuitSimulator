@@ -3,6 +3,7 @@
 // 保证元件初始化逻辑（端口、状态）与手动放置完全一致。
 // 端口约定参见 componentTypes.js 中各元件的 portLabels。
 
+import { buildGateCpu } from './gateCpu.js'
 import { assembleOrThrow } from '../sim/assembler.js'
 
 export const EXAMPLE_CIRCUITS = [
@@ -13,16 +14,23 @@ export const EXAMPLE_CIRCUITS = [
     difficulty: '入门',
     description: '两个一位二进制数相加：XOR 输出本位和 S，AND 输出进位 C。拨动两个开关观察结果。',
     build(circuit) {
-      const a = circuit.addComponent('SWITCH', 100, 100)
-      const b = circuit.addComponent('SWITCH', 100, 240)
-      const xor = circuit.addComponent('XOR', 320, 110)
-      const and = circuit.addComponent('AND', 320, 250)
-      const ledS = circuit.addComponent('LED', 540, 110)
-      const ledC = circuit.addComponent('LED', 540, 250)
+      const a = circuit.addComponent('SWITCH', 100, 120)
+      const b = circuit.addComponent('SWITCH', 100, 280)
+      const xor = circuit.addComponent('XOR', 320, 120)
+      const and = circuit.addComponent('AND', 320, 260)
+      const ledS = circuit.addComponent('LED', 540, 120)
+      const ledC = circuit.addComponent('LED', 540, 260)
+      a.label = 'A'
+      b.label = 'B'
+      ledS.label = 'S · 本位和'
+      ledC.label = 'C · 进位'
       circuit.addComponent('TEXT', 100, 20, '半加器：S = A ⊕ B（本位和），C = A · B（进位）')
-      circuit.addWire(a, 0, xor, 0)
-      circuit.addWire(b, 0, xor, 1)
-      circuit.addWire(a, 0, and, 0)
+      circuit.addWire(a, 0, xor, 1, [{ x: 200, y: 140 }, { x: 200, y: 160 }])
+      circuit.addWire(b, 0, xor, 0, [
+        { x: 180, y: 300 }, { x: 180, y: 220 }, { x: 80, y: 220 },
+        { x: 80, y: 80 }, { x: 300, y: 80 }, { x: 300, y: 140 }
+      ])
+      circuit.addWire(a, 0, and, 0, [{ x: 200, y: 140 }, { x: 200, y: 280 }])
       circuit.addWire(b, 0, and, 1)
       circuit.addWire(xor, 0, ledS, 0)
       circuit.addWire(and, 0, ledC, 0)
@@ -123,6 +131,14 @@ export const EXAMPLE_CIRCUITS = [
       circuit.addWire(cnt, 2, seg, 2)
       circuit.addWire(cnt, 3, seg, 3)
     }
+  },
+  {
+    id: 'gate-cpu',
+    name: '基础元件 CPU · 2 位累加器',
+    icon: '⚙️',
+    difficulty: '进阶',
+    description: '用 D 触发器、逻辑门和选择器搭建。开关关为加一，开为减一。运行三个上升沿后停机，默认输出 3。',
+    build: buildGateCpu
   },
   {
     id: 'cpu-add',
